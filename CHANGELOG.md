@@ -12,6 +12,8 @@
   Remix. They change what your own console draws or plays, not the game: the bat's sound for the hit of Captain Falcon's down air
   with his body, and UnclePunch's "PAL Stock Icons" and "Turn Green When Actionable" (online only your own character). The page's
   rows are closer together, and the blank ones are gone, so that a CRT shows the last.
+- **Sound: Stereo or Mono**, on the *Nintendont Settings* page. The game starts with it, as with a GameCube's own setting; its Sound
+  option can still change it, until the next start. It was always stereo.
 
 ## 1.8.6
 

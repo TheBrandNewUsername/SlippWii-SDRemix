@@ -290,6 +290,16 @@ static const char *desc_sw_no_music[] = {
 	NULL
 };
 
+static const char *desc_sw_sound[] = {
+	"Mono plays the same sound on",
+	"the left and the right.",
+	"",
+	"The game starts with this. Its",
+	"own Sound option still works,",
+	"until the next start.",
+	NULL
+};
+
 static const char *desc_sw_falcon_dair[] = {
 	"Captain Falcon's down air: the",
 	"hit with his body, the third",
@@ -1179,6 +1189,8 @@ static const char *const *GetSettingsDescription(const MenuCtx *ctx)
 			return desc_language;
 		case NIN_SETTINGS_MEMCARDBLOCKS: 
 			return desc_memcard_blocks;
+		case NIN_SETTINGS_SOUND:
+			return desc_sw_sound;
 		case NIN_SETTINGS_FALCON_DAIR:
 			return desc_sw_falcon_dair;
 		case NIN_SETTINGS_PAL_STOCKS:
@@ -1478,6 +1490,10 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				//ctx->redraw = true;
 				break;
 
+			case NIN_SETTINGS_SOUND:
+				ncfg->SwFlags ^= NIN_SWF_MONO;
+				break;
+
 			case NIN_SETTINGS_FALCON_DAIR:
 				ncfg->SwFlags ^= NIN_SWF_FALCON_DAIR;
 				break;
@@ -1723,6 +1739,11 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 		ListLoopIndex++;
 		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Screen Position", vidOffset);
+		ListLoopIndex++;
+
+		// Stereo or mono.
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-6s", "Sound", (ncfg->SwFlags & NIN_SWF_MONO) ? "Mono" : "Stereo");
 		ListLoopIndex++;
 
 		// Captain Falcon's down air, his body's hit.

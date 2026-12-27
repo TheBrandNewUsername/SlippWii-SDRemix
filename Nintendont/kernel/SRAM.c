@@ -75,6 +75,11 @@ void SRAM_Init(void)
 	sram.DisplayOffsetH = 0;
 	sram.Language = ConfigGetLanguage();
 
+	// SlippWii: the "Sound" setting. It is a GameCube's own setting, and Melee
+	// starts with it (its options can still change it, until the next start).
+	if (ncfg->SwFlags & NIN_SWF_MONO)
+		sram.Flags &= ~4;	// Mono
+
 	// Apply settings based on the actual game region.
 	u32 tmp_BI2region = BI2region;
 	if (tmp_BI2region == BI2_REGION_PAL)
