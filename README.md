@@ -20,8 +20,9 @@
 > **Updates:** *Check for Updates* only knows 2gifts' releases, which update the normal SlippWii. New versions of this fork have to be
 > downloaded from its releases by hand.
 >
-> **Problems with this fork are not 2gifts' to fix**, nor the Slippi or SD Remix teams'. Please don't report them there. If the normal
-> SlippWii has the same problem, what is below applies.
+> **Problems with this fork?** Report them [here, on this fork's Issues page](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/issues),
+> with what you did, what happened and the newest log from `slippwii/logs`. They are not 2gifts' to fix, nor the Slippi or SD Remix
+> teams', so please don't report them there. If the normal SlippWii has the same problem, what is below applies.
 >
 > The rest of this page is SlippWii's own, with the settings above added.
 
