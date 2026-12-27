@@ -260,6 +260,7 @@ int main(int argc, char **argv)
 	strncpy(cfg.GamePath, argc > 1 ? argv[1] : "", sizeof(cfg.GamePath) - 1);
 	memcpy(&cfg.GameID, "GALE", 4);
 	cfg.Config = NIN_CFG_NETWORK;
+	cfg.SwFlags = getenv("SW_CODES") ? strtoul(getenv("SW_CODES"), NULL, 0) << 3 : 0;	/* 1: Stage Expansion, 2 and 4: the other two */
 	answers = getenv("SW_ANSWERS");
 	if (getenv("SW_SD"))
 		devices[DEV_SD] = &present;

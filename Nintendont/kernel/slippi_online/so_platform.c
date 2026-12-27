@@ -522,6 +522,11 @@ int so_sd_remix(void)
 	return ConfigGetConfig(NIN_CFG_SW_SDREMIX) != 0;
 }
 
+int so_remix_codes(void)
+{
+	return so_sd_remix() && (ncfg->SwFlags & NIN_SWF_REMIX_CODES) != 0;
+}
+
 char *getMainDrivePath(const char *path);	/* common.c */
 
 u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen);	/* Patch.c */

@@ -50,6 +50,40 @@ kernel (`NIN_CFG_SW_SDREMIX`). With any other disc none of this runs.
 Nothing the two games compute is changed: 1 and 3 are menus and pictures, 2 is one instruction of the
 main menu's set-up, and 4 is what is drawn while a stage is picked.
 
+## Stage Expansion
+
+A Gecko code by UnclePunch that some players have in Slippi Dolphin. It changes the game: at a match's
+start it writes about a thousand numbers into the stage's file in memory, and it takes out some of the
+stages' own code (moving parts, hazards). It is for Princess Peach's Castle, Onett, Mute City, Rainbow Cruise,
+Jungle Japes, Great Bay, Yoshi's Island, Green Greens, Fourside, Mushroom Kingdom I and II, and Flat Zone. With
+one player's game changed and the other's not, those stages desync from the first frames, two PCs as well as a
+PC and a Wii.
+
+*Slippi Settings > Stage Expansion* (`NIN_SWF_STAGE_EXP`) adds it, for SD Remix only. Both players need the
+same: on, or off. The code is `kernel/gecko/g_stage_expansion.bin`, 8760 bytes: what is in Dolphin's list, byte for
+byte, and behind it a fix for Rainbow Cruise (below). The kernel's own data has no room for it, so the loader writes it to
+`/slippwii/codes-sdremix.gct` (`write_codes`; no online play if it can't) and the kernel puts it behind
+Slippi's codes (`so_files_init`).
+
+**Rainbow Cruise.** The code takes out the function that sets up the stage's movement (`803E4E70`, was `801FF924`), but the game
+goes on asking for what that function set (`801FFADC`): whether to move the stage at all, and two joints to work out where to.
+The game does not clear that memory, so the answers are whatever was left there. With zeros, a Wii stops at address
+00000000 (seen, 2026-12-25). Where the first answer comes out as "do not move", the stage stays as the file has it, which is where the code's
+author placed everything. The fix makes that the only answer: `801FFADC` returns at once, and `80201918`, which tells the game how
+far the stage moved, gives 0, 0, 0 (six lines, 48 bytes). The opponent needs the same version for this stage, or luck; the
+others are as in the code without it.
+
+- **Room.** Slippi's codes and this one are more than 64 KB, so the kernel's buffer is 72 KB now. The game's
+  memory starts after them. The rollback engine needs the audio heap to end below `0x8071B000`
+  (`add_audio_excludes`): with a full buffer it ends at `0x806EED20`.
+- **Other codes.** None of its 24 places is one that Slippi's codes or SlippWii's change. One is a branch of SD
+  Remix's (`0x801FCFE8`, Mushroom Kingdom II): that makes a call only sometimes, this code never.
+- **SD Remix's Omega stages** (`GoXx.dat`) go by the same stage numbers, so it writes into them too. They have
+  the layout of Melee's files, and most of its numbers in them already (Fourside: 183 of 235). Where it
+  writes over a pointer, it writes null or another place in the file, never a number.
+- **Replays.** Slippi gives the size of a replay's code list in 16 bits, which is too few with this one. A replay
+  of such a game may not play back right, also one recorded on a PC.
+
 ## Why the rest needs nothing
 
 Checked against the program of SD Remix's build (its repository, tag `slippi-2.2.0`), its code compared
@@ -66,6 +100,23 @@ sections were not compared):
 - **Savestates.** The engine saves what Slippi Dolphin saves, less the I/O drivers' data. What
   SD Remix's code writes at fixed addresses is either in both or in neither: nothing of it is in the parts
   only SlippWii leaves out.
+
+## HUD Transparency and Smaller "Ready, GO!"
+
+Two more of UnclePunch's codes, each a setting on the same page, for SD Remix only. They change what this console
+draws and nothing the match computes, so the opponent does not need them. They go the same way as Stage Expansion:
+the codes that are on are one after the other in `/slippwii/codes-sdremix.gct`.
+
+- **HUD Transparency** (v1.1, hook `802F6690`; `NIN_SWF_HUD_FADE`, `g_hud_transparency.bin`) reads the camera
+  of the damage display every frame. SD Remix's program takes that camera away in one place (`802F3A64`, called at the end of a
+  single-player match, `8016D6E4`) while the code still runs. Dolphin reads address `00000040` and goes on; a
+  Wii stops. Twelve words were added: with no camera (`804A0FD8`), or something else in its place, the code does nothing
+  in that frame.
+- **Smaller "Ready, GO!"** (hook `802F71E0`; `NIN_SWF_SMALL_GO`, `g_small_ready_go.bin`) is as in Dolphin's list.
+
+With all three and every other option on, the codeset is 70288 bytes of the 73728 there is room for. No address is
+changed by two codes where one is one of these. Slippi has hooks beside the first one (`802F666C`, `802F6694`), and so has
+SlippWii (`802F6698`), not on it.
 
 ## What was tested
 
@@ -89,6 +140,22 @@ and with the change it runs on both pages, the pointer on Pokemon Stadium or not
 SD Remix's own code for a stage picked online (`8016E750`, `80186EC8`), for each of the numbers it can send
 (`0x32`-`0x50` Alpha, `0x62`-`0x80` Omega).
 
+**Stage Expansion, on a PC:** the kernel's built code made the codeset from a release's files. That was put into
+SD Remix's program as Slippi's boot code does it, and its hook at `8016E800` run for every stage number, with
+memory that stops at a wrong address: on the eight Omega files it is for, and on blank ones. It wrote what its
+list says and nothing else. The rest of it (nops, and two short pieces that call Melee's own functions) was read, not run.
+
+**The other two, on a PC,** in SD Remix's program in the same way: HUD Transparency for 60 frames with a fighter in
+front of player 1's numbers (they fade, player 2's do not, the same values as the code from Dolphin's list), without fighters, without a HUD, and with
+its camera gone in three ways (the original stops there, this one goes on). Smaller "Ready, GO!": two models'
+sizes change, nothing else. The objects it met were made for the test, not a real match's.
+
+**The Rainbow Cruise fix, on a PC:** the game's own set-up of the stage (`801FF168`) and 900 frames of what it does each frame, with memory that stops
+at a wrong address and stand-ins for the stage's file, the collision and the animations. The code without the fix stops at the instruction and address of
+the Wii's crash when the left-over memory is zeros; with five other kinds of left-over memory it runs, and never moves the stage. With the fix, all
+six give the same joints to the byte as those runs. The stage's real file was not there. The first fix (`1.8.5-sdremix.5`)
+moved the stage to where the blast zones' numbers seemed to want it: far too high, seen in Dolphin (2026-12-26).
+
 **On a Wii, later builds** (2026-12-23 to 26, still from 1.8.4, all Direct against Slippi Dolphin). Games on SD Remix's
 stages of both pages, frames' checksums compared with the other side's:
 
@@ -98,9 +165,10 @@ stages of both pages, frames' checksums compared with the other side's:
 | `.4` | 18 | 178346 | none |
 | `.6` | 20 | 169592 | none |
 
-In `.2`, three more games differed from frame 28: the opponent had a Gecko code on that changes stages (UnclePunch's
-"Stage Expansion") and the Wii did not. In `.4` and `.6` both had it, and one game in `.4` crashed because of that code. None of
-these is SD Remix's or SlippWii's doing, but it is the first thing to ask about when an SD Remix game desyncs.
+In `.2`, three more games differed from frame 28: the opponent had Stage Expansion on and the Wii did not. In `.4` and `.6`
+both had it, with the other two codes. One game in `.4` crashed as Rainbow Cruise loaded: see above. In `.6`, with the fix on both sides:
+Rainbow Cruise three times (44081 frames), and Mushroom Kingdom II, Jungle Japes, Fourside, Green Greens, Onett and Mute City's
+Omega version in full.
 
 **On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too. **Not yet
 played on a Wii.** Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).

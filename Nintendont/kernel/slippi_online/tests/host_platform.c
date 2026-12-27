@@ -160,6 +160,8 @@ int so_diag_log_setting(void) { return host_diag_log; }
 int so_quick_chat_setting(void) { return 1; }
 int host_sd_remix;
 int so_sd_remix(void) { return host_sd_remix; }
+int host_remix_codes;
+int so_remix_codes(void) { return host_sd_remix && host_remix_codes; }
 
 int so_log_take(char *out, int size) { (void)out; (void)size; return 0; }
 
@@ -243,10 +245,19 @@ int so_write_file(const char *path, const void *buf, u32 size)
 	return ok ? 0 : -2;
 }
 
+struct HostFile host_files[2];
+
 int so_read_file(const char *path, void *buf, u32 size)
 {
 	FILE *f;
 	int n;
+	for (n = 0; n < 2; n++)
+		if (host_files[n].path && strcmp(host_files[n].path, path) == 0) {
+			if (host_files[n].len < size)
+				size = host_files[n].len;
+			memcpy(buf, host_files[n].data, size);
+			return (int)size;
+		}
 	if (log_path(path)) {
 		u32 len = 0;
 		const char *data = test_log_file(path, &len);

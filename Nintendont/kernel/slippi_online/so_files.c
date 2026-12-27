@@ -11,7 +11,11 @@
 
 #define MAX_FILES 32
 #define MAX_NAME 32	/* Melee's file names are short ("GameSetup_gui.dat") */
-#define MAX_GCT 0x10000	/* the bootloader reads it in one DMA */
+/* The bootloader reads it in one DMA, of any length. (The game's memory starts after it: the audio heap,
+ * 512 KB, has to end below 0x8071B000 for the rollback engine (add_audio_excludes); with 72 KB of codes
+ * it ends at 0x806EED20.) */
+#define MAX_GCT 0x12000
+#define MAX_CODES 0x3000	/* SD Remix's own: 10184 bytes with all three on */
 #define MAX_OPTIONAL 0x600	/* Slippi Dolphin's optional codes, all on, with the Screen setting's: 1160 bytes */
 
 static u32 optional_bytes;
@@ -274,6 +278,18 @@ int so_files_init(void)
 				gct_len = with;
 			}
 			so_free(extra);
+		}
+		if (so_remix_codes()) {
+			/* Stage Expansion changes the game, unlike those: the other player has it on too
+			 * (the loader's setting says so), and the same code is the same stages. The other
+			 * two are pictures. None of their places is one that Slippi's codes or SlippWii's
+			 * change. */
+			u8 *codes = (u8 *)so_malloc(MAX_CODES);
+			int n = codes ? so_read_file(SO_CODES_PATH, codes, MAX_CODES) : -1;
+			u32 with = n > 0 && !(n & 7) ? so_gct_append(gct_data, gct_len, MAX_GCT, codes, (u32)n) : gct_len;
+			so_log(with != gct_len ? "files: SD Remix's codes: %d bytes" : "files: SD Remix's codes: NONE (%d)", n);
+			gct_len = with;
+			so_free(codes);
 		}
 	} else {
 		if (res >= 0)

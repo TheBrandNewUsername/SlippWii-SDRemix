@@ -27,6 +27,7 @@
  *
  *   /slippwii/files-sdremix/       all of the manifest's files, made from SD Remix's disc
  *   /slippwii/ready-sdremix.txt    as ready.txt, for this manifest and this disc
+ *   /slippwii/codes-sdremix.gct    SD Remix's own codes that are on, if any is (write_codes)
  */
 #include <gccore.h>
 #include <malloc.h>
@@ -47,6 +48,9 @@
 #include "slippwii.h"
 #include "slippwii_edits.h"
 #include "accounts.h"
+#include "../../kernel/gecko/g_stage_expansion.h"	/* UnclePunch's codes, as in Dolphin (docs/SD_REMIX.md), */
+#include "../../kernel/gecko/g_hud_transparency.h"	/* this one with a check a Wii needs */
+#include "../../kernel/gecko/g_small_ready_go.h"
 
 extern FATFS *devices[2];
 extern u32 Shutdown;	/* menu.c */
@@ -771,6 +775,48 @@ static void apply_edits(void)
 		FlushDevices();
 }
 
+/* SD Remix's own codes (the Slippi page's switches): the kernel adds them to Slippi's (so_files.c), and gets
+ * them from here by way of the card, those that are on in one file: they are 10 KB, and the kernel's own data
+ * has no room for them. Without Stage Expansion the two players' stages would differ, so if the file can't be
+ * written there is no online play. */
+static const struct {
+	u32 flag;
+	const unsigned char *code;
+	u32 size;
+} remix_codes[] = {
+	{ NIN_SWF_STAGE_EXP, g_stage_expansion, g_stage_expansion_size },
+	{ NIN_SWF_HUD_FADE, g_hud_transparency, g_hud_transparency_size },
+	{ NIN_SWF_SMALL_GO, g_small_ready_go, g_small_ready_go_size },
+};
+
+static void write_codes(void)
+{
+	static u8 codes[0x3000] __attribute__((aligned(32)));	/* the kernel's MAX_CODES */
+	char path[128];
+	u32 size = 0, len = 0, i;
+	u8 *there;
+	int same;
+	for (i = 0; i < sizeof(remix_codes) / sizeof(remix_codes[0]); i++)
+		if ((ncfg->SwFlags & remix_codes[i].flag) && remix_codes[i].size <= sizeof(codes) - len) {
+			memcpy(codes + len, remix_codes[i].code, remix_codes[i].size);
+			len += remix_codes[i].size;
+		}
+	files_path(path, sizeof(path), dst_dev, "codes-sdremix.gct");
+	there = load(path, &size);
+	same = there && size == len && memcmp(there, codes, len) == 0;
+	free(there);
+	if (same || save(path, codes, len) == 0)
+		return;
+	screen_clear();
+	say(MAROON, "SlippWii: could not write the codes for SD Remix");
+	say(BLACK, "");
+	say(BLACK, "%s", path);
+	say(BLACK, "Is the card full, or its lock switch on?");
+	say(BLACK, "Or turn these off in the Slippi Settings: Stage Expansion,");
+	say(BLACK, "HUD Transparency and Smaller Ready, GO!");
+	ask_offline_or_exit();
+}
+
 /* ---- the entry ------------------------------------------------------------------------ */
 
 void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
@@ -816,5 +862,7 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
 		prepare_files(CurDICMD, ISOShift, disc.print);
 		apply_edits();
 	}
+	if (remix && (ncfg->SwFlags & NIN_SWF_REMIX_CODES) && (ncfg->Config & NIN_CFG_NETWORK))
+		write_codes();
 	FlushDevices();
 }

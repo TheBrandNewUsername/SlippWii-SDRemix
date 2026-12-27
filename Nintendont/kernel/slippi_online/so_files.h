@@ -19,6 +19,7 @@
 #define SO_FILES_DIR "/slippwii/files"
 #define SO_REMIX_FILES_DIR "/slippwii/files-sdremix"	/* the same files, made from SD Remix's disc (loader: slippwii.c) */
 #define SO_GCT_PATH "/slippwii/netplay.gct"
+#define SO_CODES_PATH "/slippwii/codes-sdremix.gct"	/* the codes that are on for SD Remix, one after the other (loader: slippwii.c) */
 
 /* Lists the replacement files and loads the codeset (onto the online heap).
  * Returns the number of files; the codeset is optional (see so_files_gct). */

@@ -5,6 +5,9 @@
 - **SD Remix, in Direct.** The "Slippi Rollback" build of the mod plays online against a friend who has the
   same disc image on Slippi Dolphin. Its menu files are made into a folder of their own, so Melee is as
   it was. The Online Play menu shows only *Direct* and *Exit* for it ([docs/SD_REMIX.md](docs/SD_REMIX.md)).
+- **SD Remix with "Stage Expansion", "HUD Transparency" and "Smaller Ready, GO!".** Three switches on the *Slippi
+  Settings* page, for UnclePunch's Gecko codes. Stage Expansion changes twelve stages, so your opponent needs it on too, or
+  both have it off; the other two only you see. The page has slightly smaller letters, to make room.
 
 ## 1.8.6
 

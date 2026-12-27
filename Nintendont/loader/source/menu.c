@@ -290,6 +290,42 @@ static const char *desc_sw_no_music[] = {
 	NULL
 };
 
+static const char *desc_sw_stage_exp[] = {
+	"SD Remix only: UnclePunch's",
+	"\"Stage Expansion\" Gecko code,",
+	"which changes twelve stages,",
+	"with a fix for Rainbow Cruise.",
+	"",
+	"It changes the game itself.",
+	"Your opponent needs the same",
+	"code on, or both have it off.",
+	"If not, those stages desync.",
+	NULL
+};
+
+static const char *desc_sw_hud_fade[] = {
+	"SD Remix only: UnclePunch's",
+	"\"HUD Transparency\" Gecko code.",
+	"The damage numbers and stocks",
+	"fade while a fighter is",
+	"behind them.",
+	"",
+	"Only you see it. Your opponent",
+	"does not need it.",
+	NULL
+};
+
+static const char *desc_sw_small_go[] = {
+	"SD Remix only: UnclePunch's",
+	"\"Smaller Ready, GO!\" Gecko",
+	"code. The words at a match's",
+	"start are smaller.",
+	"",
+	"Only you see it. Your opponent",
+	"does not need it.",
+	NULL
+};
+
 static const char *desc_sw_quick_chat[] = {
 	"Slippi's quick chat, the D-pad",
 	"messages on the online character",
@@ -324,6 +360,7 @@ static const struct {
 	unsigned int bit;
 	const char *name;
 	const char **desc;
+	unsigned char flag;	// ... or, without a bit there, in ncfg->SwFlags (NIN_SWF_*)
 } slippwiiSwitches[] = {
 	{ NIN_SLIPPI_DIAG_LOG, NIN_CFG_SW_DIAG_LOG, "Diagnostic Log", desc_sw_diag_log },
 	{ NIN_SLIPPI_LCANCEL_FLASH, NIN_CFG_SW_LCANCEL_FLASH, "L-Cancel Red Flash", desc_sw_lcancel },
@@ -332,6 +369,9 @@ static const struct {
 	{ NIN_SLIPPI_FREEZE_FD, NIN_CFG_SW_FREEZE_FD, "Freeze FD", desc_sw_freeze_fd },
 	{ NIN_SLIPPI_FRIENDLY, NIN_CFG_SW_FRIENDLY, "Team Indicators", desc_sw_friendly },
 	{ NIN_SLIPPI_NO_MUSIC, NIN_CFG_SW_NO_MUSIC, "No Music", desc_sw_no_music },
+	{ NIN_SLIPPI_STAGE_EXP, 0, "Stage Expansion", desc_sw_stage_exp, NIN_SWF_STAGE_EXP },
+	{ NIN_SLIPPI_HUD_FADE, 0, "HUD Transparency", desc_sw_hud_fade, NIN_SWF_HUD_FADE },
+	{ NIN_SLIPPI_SMALL_GO, 0, "Smaller Ready, GO!", desc_sw_small_go, NIN_SWF_SMALL_GO },
 };
 #define SLIPPWII_SWITCHES (sizeof(slippwiiSwitches) / sizeof(slippwiiSwitches[0]))
 
@@ -359,8 +399,11 @@ FPAD_WRAPPER_REPEAT(Left)
 FPAD_WRAPPER_REPEAT(Right)
 inline u32 SettingY(u32 row) { return 127 + 15 * row; }
 // The Slippi page: a small gap under its two actions (Check for Updates, Slippi Account), not a
-// whole blank row, which would push its last Melee code off the bottom of the screen.
-inline u32 SlippiY(u32 row) { return SettingY(row) + (row > NIN_SLIPPI_ACCOUNT ? 6 : 0); }
+// whole blank row, which would push its last Melee code off the bottom of the screen. Its rows are
+// closer together than the other page's (66 lines for five, not 75), for the same reason, and its letters
+// are the size of the descriptions' (SLIPPI_SIZE).
+inline u32 SlippiY(u32 row) { return 127 + row * 66 / 5 + (row > NIN_SLIPPI_ACCOUNT ? 6 : 0); }
+#define SLIPPI_SIZE 14
 
 u32 Shutdown = 0;
 void SetShutdown(void) { Shutdown = 1; }
@@ -1447,11 +1490,16 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 			case NIN_SLIPPI_CENTER_HUD:
 			case NIN_SLIPPI_FREEZE_FD:
 			case NIN_SLIPPI_FRIENDLY:
-			case NIN_SLIPPI_NO_MUSIC: ;
+			case NIN_SLIPPI_NO_MUSIC:
+			case NIN_SLIPPI_STAGE_EXP:
+			case NIN_SLIPPI_HUD_FADE:
+			case NIN_SLIPPI_SMALL_GO: ;
 				unsigned int sw;
 				for (sw = 0; sw < SLIPPWII_SWITCHES; sw++)
-					if (slippwiiSwitches[sw].row == ctx->settings.posX)
+					if (slippwiiSwitches[sw].row == ctx->settings.posX) {
 						ncfg->Config ^= slippwiiSwitches[sw].bit;
+						ncfg->SwFlags ^= slippwiiSwitches[sw].flag;
+					}
 				break;
 			default: ; // need semicolon to declare variable on next line
 				const MeleeCodeConfig *codeConfig = GetMeleeCodeConfig();
@@ -1616,46 +1664,47 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 	else 
 	{
 		// SlippWii's updater (update.c): an action
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 				"%-18s", "Check for Updates");
 		ListLoopIndex++;
 
 		// The Slippi accounts on the card (accounts.c): an action
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 				"%-18s", "Slippi Account");
 		ListLoopIndex++;
 
 		// Slippi Replays
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 				"%-18s:%-4s", "Slippi Replays", (ncfg->Config & (NIN_CFG_SLIPPI_REPLAYS)) ? "Yes" : "No ");
 		ListLoopIndex++;
 
 		if (ncfg->Config & (NIN_CFG_SLIPPI_REPLAYS))
 		{
 			// Slippi Replays LED
-			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+			PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 					"%-18s:%-4s", "Slippi Replays LED", ncfg->ReplaysLED == 0 ? "Yes" : "No");
 		}
 		ListLoopIndex++;
 
 		// Slippi Port A
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 				"%-18s:%-4s", "Slippi on Port A", (ncfg->Config & (NIN_CFG_SLIPPI_PORT_A)) ? "Yes" : "No ");
 		ListLoopIndex++;
 
 		// Custom Cheats
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 				"%-18s:%-4s", "Custom Cheats/GCT", (ncfg->Config & (NIN_CFG_CHEATS)) ? "Yes" : "No ");
 		ListLoopIndex++;
 
 		// SlippWii's switches: the log, and Slippi Dolphin's optional codes
 		unsigned int sw;
 		for (sw = 0; sw < SLIPPWII_SWITCHES; sw++) {
-			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(slippwiiSwitches[sw].row),
-					"%-18s:%-4s", slippwiiSwitches[sw].name, (ncfg->Config & slippwiiSwitches[sw].bit) ? "Yes" : "No ");
+			PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(slippwiiSwitches[sw].row),
+					"%-18s:%-4s", slippwiiSwitches[sw].name, (ncfg->Config & slippwiiSwitches[sw].bit) ||
+					(ncfg->SwFlags & slippwiiSwitches[sw].flag) ? "Yes" : "No ");
 		}
 		// Quick Chat, as Slippi Dolphin's setting: everywhere, in Direct only, or not at all
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(NIN_SLIPPI_QUICK_CHAT),
+		PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(NIN_SLIPPI_QUICK_CHAT),
 				"%-18s:%-6s", "Quick Chat", (ncfg->Config & NIN_CFG_SW_NO_CHAT) ? "No" :
 				(ncfg->Config & NIN_CFG_SW_CHAT_DIRECT) ? "Direct" : "Yes");
 		ListLoopIndex = NIN_SLIPPI_BLANK_1;
@@ -1670,7 +1719,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 				const MeleeCodeLineItem *item = codeConfig->items[i];
 				const MeleeCodeOption *option = item->options[meleeCodeSelectionIndices[i]];
 
-				PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+				PrintFormat(SLIPPI_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
 						"%-15s:%s", item->name, option->name);
 				ListLoopIndex++;
 		}
@@ -1678,7 +1727,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 
 	// Draw the cursor
 	u32 cursor_color = BLACK;
-	PrintFormat(MENU_SIZE, cursor_color, MENU_POS_X + SETTINGS_X_START - 20, CursorY(ctx), ARROW_RIGHT);
+	PrintFormat(ctx->pages.selected == PAGE_SLIPPI_SETTINGS ? SLIPPI_SIZE : MENU_SIZE, cursor_color, MENU_POS_X + SETTINGS_X_START - 20, CursorY(ctx), ARROW_RIGHT);
 
 	// Print a description for the selected option.
 	// `desc` contains pointers to lines and is terminated with NULL.

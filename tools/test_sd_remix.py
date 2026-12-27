@@ -217,10 +217,12 @@ def main():
             (root / 'games').mkdir()
             return root
 
-        def run(game, sd, usb=None, dev='sd', answers=''):
+        def run(game, sd, usb=None, dev='sd', answers='', codes=0):
             env = dict(os.environ, SW_SD=str(sd), SW_GAME_DEV=dev, SW_ANSWERS=answers, ASAN_OPTIONS='detect_leaks=0')
             if usb:
                 env['SW_USB'] = str(usb)
+            if codes:
+                env['SW_CODES'] = str(codes)
             r = subprocess.run([str(exe), game, '0'], env=env, capture_output=True, text=True)
             if args.v:
                 print(r.stdout)
@@ -259,6 +261,35 @@ def main():
             expect(READY_TEXT in out, 'a deleted file was not made again', out)
             check(sd)
         case("a disc image: every file as the reference tools make it, in a folder of its own; the second start skips", image)
+
+        def own_codes():
+            gecko = ROOT / 'Nintendont/kernel/gecko'
+            stages, hud, go = ((gecko / f'g_{n}.bin').read_bytes() for n in ('stage_expansion', 'hud_transparency', 'small_ready_go'))
+            sd, drive = card('codes'), tmp / 'codesusb'
+            (drive / 'games').mkdir(parents=True)
+            make_image(files, REMIX_TITLE, sd / 'games/sdr.iso')
+            make_image(files, REMIX_TITLE, drive / 'games/sdr.iso')
+            on_sd, on_usb = sd / 'slippwii/codes-sdremix.gct', drive / 'slippwii/codes-sdremix.gct'
+            run('/games/sdr.iso', sd)
+            expect(not on_sd.exists(), 'codes were written with every setting off')
+            for bits in (1, 2, 4, 6, 7, 3, 5):
+                want = b''.join(c for k, c in enumerate((stages, hud, go)) if bits >> k & 1)
+                _, out = run('/games/sdr.iso', sd, codes=bits)
+                expect('network=1' in out and on_sd.read_bytes() == want, f'not the codes of settings {bits}', out)
+            on_sd.write_bytes(want[:-8] + b'damaged!')
+            run('/games/sdr.iso', sd, codes=5)
+            expect(on_sd.read_bytes() == want, 'a damaged file was kept')
+            run('/games/sdr.iso', sd, usb=drive, dev='usb', codes=1)
+            expect(on_usb.read_bytes() == stages, "not on the game's drive")
+            on_sd.unlink()
+            on_sd.mkdir()  # (it cannot be written)
+            _, out = run('/games/sdr.iso', sd, answers='A', codes=1)
+            expect('Stage Expansion' in out and 'network=0' in out, 'online play without the codes', out)
+            melee = card('codesmelee')
+            make_image(files, MELEE_TITLE, melee / 'games/melee.iso')
+            run('/games/melee.iso', melee, answers='A', codes=7)
+            expect(not (melee / 'slippwii/codes-sdremix.gct').exists(), 'written for Melee')
+        case("SD Remix's own codes: those that are on, on the game's drive, for SD Remix only", own_codes)
 
         def folder():
             sd = card('folder')

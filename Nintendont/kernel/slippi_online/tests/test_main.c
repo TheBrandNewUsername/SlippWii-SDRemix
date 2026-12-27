@@ -985,6 +985,57 @@ static void test_remix_files(void)
 	host_dirs[0] = NULL;
 }
 
+/* SD Remix's own codes (Stage Expansion): behind Slippi's, with a setting on and for SD Remix only */
+static void test_remix_codes(void)
+{
+	static u8 arena[0x60000], slippi[60000], stages[8712];
+	const u8 *gct;
+	u32 len, i;
+	memset(slippi, 0, sizeof(slippi));
+	for (i = 0; i < sizeof(slippi); i += 8) {	/* plain 04 codes */
+		so_put_u32(slippi + i, 0x04100000 + i);
+		so_put_u32(slippi + i + 4, 0x60000000);
+	}
+	so_put_u32(slippi, 0x00D0C0DE);
+	so_put_u32(slippi + 4, 0x00D0C0DE);
+	so_put_u32(slippi + sizeof(slippi) - 8, 0xF0000000);
+	so_put_u32(slippi + sizeof(slippi) - 4, 0);
+	memset(stages, 0, sizeof(stages));
+	so_put_u32(stages, 0xC216E800);	/* one long C2 code */
+	so_put_u32(stages + 4, sizeof(stages) / 8 - 1);
+	host_files[0].path = SO_GCT_PATH;
+	host_files[0].data = slippi;
+	host_files[0].len = sizeof(slippi);
+	host_files[1].path = SO_CODES_PATH;
+	host_files[1].data = stages;
+	host_files[1].len = sizeof(stages);
+
+	host_remix_codes = 1;	/* Melee, the switch on: nothing of it */
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	CHECK_INT(so_files_gct(&gct), sizeof(slippi));
+	host_sd_remix = 1;		/* SD Remix: past 64 KB */
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	len = so_files_gct(&gct);
+	CHECK_INT(len, sizeof(slippi) + sizeof(stages));
+	CHECK(len > 0x10000 && memcmp(gct, slippi, sizeof(slippi) - 8) == 0);
+	CHECK(memcmp(gct + sizeof(slippi) - 8, stages, sizeof(stages)) == 0);
+	CHECK(so_get_u32(gct + len - 8) == 0xF0000000 && so_get_u32(gct + len - 4) == 0);
+	CHECK_INT(so_gct_link((u8 *)gct, len, 0x8065CC80), 1);
+	host_files[1].path = NULL;	/* its file is missing: the codeset as it is */
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	CHECK_INT(so_files_gct(&gct), sizeof(slippi));
+	host_remix_codes = 0;	/* the switch off */
+	host_files[1].path = SO_CODES_PATH;
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	CHECK_INT(so_files_gct(&gct), sizeof(slippi));
+	host_sd_remix = 0;
+	host_files[0].path = host_files[1].path = NULL;
+}
+
 /* ---- so_logfile ------------------------------------------------------------ */
 
 static void test_logfile(void)
@@ -1258,6 +1309,7 @@ int main(void)
 	RUN(test_gct);
 	RUN(test_disc_files);
 	RUN(test_remix_files);
+	RUN(test_remix_codes);
 	RUN(test_logfile);
 	RUN(test_mq);
 	RUN(test_suggest);

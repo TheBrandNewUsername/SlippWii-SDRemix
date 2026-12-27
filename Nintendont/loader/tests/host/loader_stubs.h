@@ -37,10 +37,15 @@ typedef unsigned char BYTE;
 #define DEV_USB 1
 #define NIN_CFG_NETWORK (1 << 13)
 #define NIN_CFG_SW_SDREMIX (1 << 28)
+#define NIN_SWF_STAGE_EXP (1 << 3)
+#define NIN_SWF_HUD_FADE (1 << 4)
+#define NIN_SWF_SMALL_GO (1 << 5)
+#define NIN_SWF_REMIX_CODES (7 << 3)
 
 typedef struct {
 	char GamePath[255];
 	unsigned int Config;
+	unsigned char SwFlags;
 	unsigned int GameID;
 } NIN_CFG;
 extern NIN_CFG *ncfg;

@@ -22,7 +22,7 @@ typedef struct NIN_CFG
 	unsigned char		MemCardBlocks;
 	signed char			VideoScale;
 	signed char			VideoOffset;
-	unsigned char		Unused;
+	unsigned char		SwFlags;		// more of SlippWii's switches (NIN_SWF_*). "Unused" until now, and 0 in every file
 	unsigned int		UseUSB;			// 0 for SD, 1 for USB
 	unsigned int		MeleeCodeOptions[MELEE_CODES_MAX_ID + 1]; // IDs are 0 indexed so add 1
 	unsigned int		ReplaysLED; // 0: On, 1: Off
@@ -106,6 +106,16 @@ enum ninconfig
 	NIN_CFG_MC_SLOTB	= (1<<NIN_CFG_BIT_MC_SLOTB),
 };
 
+// NIN_CFG.SwFlags: more of SlippWii's switches (Config has two bits left)
+enum ninswflags
+{
+	NIN_SWF_STAGE_EXP	= (1<<3),	// SD Remix with the "Stage Expansion" code (docs/SD_REMIX.md): it changes
+						// the game, so both players need it, or neither. Nothing without SD Remix
+	NIN_SWF_HUD_FADE	= (1<<4),	// SD Remix with "HUD Transparency", and with
+	NIN_SWF_SMALL_GO	= (1<<5),	// "Smaller Ready, GO!": pictures only, and only this console's
+	NIN_SWF_REMIX_CODES	= (NIN_SWF_STAGE_EXP | NIN_SWF_HUD_FADE | NIN_SWF_SMALL_GO),
+};
+
 enum ninextrasettings
 {
 	//NIN_SETTINGS_MAX_PADS	= NIN_CFG_BIT_LAST,
@@ -148,6 +158,9 @@ enum ninslippisettings
 	NIN_SLIPPI_FREEZE_FD,
 	NIN_SLIPPI_FRIENDLY,
 	NIN_SLIPPI_NO_MUSIC,
+	NIN_SLIPPI_STAGE_EXP,
+	NIN_SLIPPI_HUD_FADE,
+	NIN_SLIPPI_SMALL_GO,
 	NIN_SLIPPI_QUICK_CHAT,		// (three ways: not one of slippwiiSwitches)
 	NIN_SLIPPI_BLANK_1,		// (the "MELEE CODES" heading)
 	NIN_SLIPPI_DYNAMIC_CODES_START,

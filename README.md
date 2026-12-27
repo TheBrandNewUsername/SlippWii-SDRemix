@@ -170,6 +170,9 @@ On the *Slippi Settings* page:
 | **Check for Updates** | Looks for a newer SlippWii and installs it (see *Updating*). |
 | **Slippi Account** | Who is signed in, and switching between the accounts saved on the card. |
 | **No Music** | Turns the game's music off, in the menus and in matches. Sound effects stay. |
+| **Stage Expansion** | For SD Remix only: UnclePunch's Gecko code of that name, which changes twelve stages. **It changes the game: your opponent needs it on too, or both have it off.** |
+| **HUD Transparency** | For SD Remix only: UnclePunch's Gecko code. The damage numbers and stocks fade while a fighter is behind them. |
+| **Smaller Ready, GO!** | For SD Remix only: UnclePunch's Gecko code. The words at a match's start are smaller. |
 | **Quick Chat** | Slippi's quick chat, with Slippi Dolphin's three choices: **Yes**, **Direct** (in Direct only) or **No**. |
 | **Team Indicators** | In online games your own character's tag says YOU, and in Teams your teammates keep their marker. |
 | **L-Cancel Red Flash** | A character flashes red when it misses an L-cancel. |
@@ -179,8 +182,8 @@ On the *Slippi Settings* page:
 | **Screen** (under *MELEE CODES*) | Widescreen, online too. |
 | **Diagnostic Log** | Saves a detailed log for a problem report (see *Reporting problems*). It doesn't affect your games; the note on the Wii's screen saying it can is out of date. |
 
-The game options here change only what your own console shows and plays. Your opponent does not
-need them.
+Except for **Stage Expansion**, the game options here change only what your own console shows and
+plays. Your opponent does not need them.
 
 SlippWii has its own app folder, settings file and data folder, so **Slippi Nintendont stays
 installed and works as before**. Use it for offline play and console mirroring as usual.
