@@ -4,7 +4,7 @@
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
 Slippi Dolphin. It is the one modded disc SlippWii takes.
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 (see *What was tested*).
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 and 1.8.6 (see *What was tested*).
 
 ## For players
 
@@ -102,5 +102,7 @@ In `.2`, three more games differed from frame 28: the opponent had a Gecko code 
 "Stage Expansion") and the Wii did not. In `.4` and `.6` both had it, and one game in `.4` crashed because of that code. None of
 these is SD Remix's or SlippWii's doing, but it is the first thing to ask about when an SD Remix game desyncs.
 
-**On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too. **Not yet
-played on a Wii.** Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).
+**On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too, and played on a
+Wii (2026-12-27, `1.8.6+sdremix.12`): the player's word that it works, without a log, so without numbers. That build has the settings of the `sd-remix-extras` branch
+too; its SD Remix part is this one.
+Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).
