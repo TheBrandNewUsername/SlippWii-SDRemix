@@ -14,7 +14,7 @@
 >   the body hit of Captain Falcon's down air. Your opponent does not need them.
 > - **Night Mode**: the menus with a black background and light text.
 >
-> **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii/releases). Install the normal SlippWii first, as
+> **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases). Install the normal SlippWii first, as
 > below; this one then goes beside it as an app of its own. The zip has a README with the steps.
 >
 > **Updates:** *Check for Updates* only knows 2gifts' releases, which update the normal SlippWii. New versions of this fork have to be
