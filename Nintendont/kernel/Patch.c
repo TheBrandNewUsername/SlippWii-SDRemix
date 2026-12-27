@@ -131,6 +131,9 @@ u32 IsN64Emu = 0;
 #include "gecko/g_opt_freezefd.h"
 #include "gecko/g_opt_friendly.h"
 #include "gecko/g_opt_nomusic.h"
+#include "gecko/g_opt_falcondair.h"	// tools/ppc/falcon_dair.s
+#include "gecko/g_opt_palstocks.h"	// UnclePunch's, from https://melee.tv/codes (kernel.ld has these two in .text)
+#include "gecko/g_opt_turngreen.h"
 
 // Boundaries of the tournament mode region in NTSC-U v1.02
 /* tests: a game that never reached its first retrace (so_diag.c). Are its boot codes as they were
@@ -148,7 +151,8 @@ static u32 so_codes_at, so_codes_base_word;
  * or Slippi on port A) has them after its other codes, below. */
 u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen)
 {
-	static const struct { u32 bit; const u8 *code; u32 len; } codes[] = {
+	/* (`bit` is Config's; the last ones have none: they are switched by SwFlags, NIN_SWF_*) */
+	static const struct { u32 bit; const u8 *code; u32 len; u32 flag; } codes[] = {
 		{ NIN_CFG_SW_LCANCEL_FLASH, g_opt_lcancel, g_opt_lcancel_size },
 		{ NIN_CFG_SW_NO_SHAKE, g_opt_shake, g_opt_shake_size },
 		{ NIN_CFG_SW_CENTER_HUD, g_opt_centerhud, g_opt_centerhud_size },
@@ -158,10 +162,16 @@ u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen)
 		 * the game's music, which Dolphin then plays itself. SlippWii's codeset leaves them out
 		 * (tools/slippi_files.py, DROPPED), so the game plays its music; with the switch they are back) */
 		{ NIN_CFG_SW_NO_MUSIC, g_opt_nomusic, g_opt_nomusic_size },
+		/* (SlippWii's own: a hit's sound, nothing else of it) */
+		{ 0, g_opt_falcondair, g_opt_falcondair_size, NIN_SWF_FALCON_DAIR },
+		/* (with the PAL Patch setting it is there twice, the same: the later one is the one that runs) */
+		{ 0, g_opt_palstocks, g_opt_palstocks_size, NIN_SWF_PAL_STOCKS },
+		/* (a fighter who starts to stand or to fall is green until the next move; online only one's own) */
+		{ 0, g_opt_turngreen, g_opt_turngreen_size, NIN_SWF_TURN_GREEN },
 	};
 	u32 i, n = 0;
 	for (i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
-		if (!ConfigGetConfig(codes[i].bit) || n + codes[i].len > room)
+		if (!(ConfigGetConfig(codes[i].bit) || (ncfg->SwFlags & codes[i].flag)) || n + codes[i].len > room)
 			continue;
 		memcpy(out + n, codes[i].code, codes[i].len);
 		n += codes[i].len;
@@ -3583,7 +3593,7 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
 		// SlippWii: Slippi Dolphin's optional codes, as the Slippi page has them (an online boot has
 		// them in its codeset; the Screen setting's code is one of the toggleables above)
 		if (!onlineGame) {
-			u32 added = SlippWiiOptionalCodes((u8*)gct_cursor, 0x200, 0);
+			u32 added = SlippWiiOptionalCodes((u8*)gct_cursor, 0x500, 0);	/* (1136 bytes with all of them on) */
 			dbgprintf("Patch:Applying %u bytes of optional codes at 0x%08x\r\n", added, gct_cursor);
 			sync_after_write((void*)gct_cursor, added);
 			gct_cursor += added;

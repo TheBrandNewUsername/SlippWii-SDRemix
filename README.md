@@ -182,6 +182,10 @@ On the *Slippi Settings* page:
 | **Screen** (under *MELEE CODES*) | Widescreen, online too. |
 | **Diagnostic Log** | Saves a detailed log for a problem report (see *Reporting problems*). It doesn't affect your games; the note on the Wii's screen saying it can is out of date. |
 
+On the *Nintendont Settings* page, at the bottom: **n0ne spike**, the hit of Captain Falcon's down air with his body
+sounds like the Home-Run Bat; **PAL Stock Icons** and **Turn Green**, UnclePunch's codes of [melee.tv/codes](https://melee.tv/codes): the PAL
+version's smaller stock icons, and your character in green from when he can act again until his next move.
+
 Except for **Stage Expansion**, the game options here change only what your own console shows and
 plays. Your opponent does not need them.
 

@@ -8,6 +8,10 @@
 - **SD Remix with "Stage Expansion", "HUD Transparency" and "Smaller Ready, GO!".** Three switches on the *Slippi
   Settings* page, for UnclePunch's Gecko codes. Stage Expansion changes twelve stages, so your opponent needs it on too, or
   both have it off; the other two only you see. The page has slightly smaller letters, to make room.
+- **n0ne spike, PAL Stock Icons, Turn Green.** Three switches at the bottom of the *Nintendont Settings* page, for Melee and SD
+  Remix. They change what your own console draws or plays, not the game: the bat's sound for the hit of Captain Falcon's down air
+  with his body, and UnclePunch's "PAL Stock Icons" and "Turn Green When Actionable" (online only your own character). The page's
+  rows are closer together, and the blank ones are gone, so that a CRT shows the last.
 
 ## 1.8.6
 

@@ -109,6 +109,10 @@ enum ninconfig
 // NIN_CFG.SwFlags: more of SlippWii's switches (Config has two bits left)
 enum ninswflags
 {
+	// Drawing and sound only, like NIN_CFG_SW_*'s codes (kernel/Patch.c, SlippWiiOptionalCodes):
+	NIN_SWF_PAL_STOCKS	= (1<<1),	// UnclePunch's "PAL Stock Icons"
+	NIN_SWF_TURN_GREEN	= (1<<2),	// UnclePunch's "Turn Green When Actionable"
+	NIN_SWF_FALCON_DAIR	= (1<<7),	// "n0ne spike": Captain Falcon's down air, the bat's sound for his body's hit
 	NIN_SWF_STAGE_EXP	= (1<<3),	// SD Remix with the "Stage Expansion" code (docs/SD_REMIX.md): it changes
 						// the game, so both players need it, or neither. Nothing without SD Remix
 	NIN_SWF_HUD_FADE	= (1<<4),	// SD Remix with "HUD Transparency", and with
@@ -129,6 +133,9 @@ enum ninextrasettings
 	NIN_SETTINGS_SKIP_IPL,
 	NIN_SETTINGS_VIDEO_WIDTH,
 	NIN_SETTINGS_SCREEN_POSITION,
+	NIN_SETTINGS_FALCON_DAIR,	// SlippWii's, of SwFlags (here: the Slippi page is full)
+	NIN_SETTINGS_PAL_STOCKS,
+	NIN_SETTINGS_TURN_GREEN,
 	NIN_SETTINGS_LAST,
 };
 

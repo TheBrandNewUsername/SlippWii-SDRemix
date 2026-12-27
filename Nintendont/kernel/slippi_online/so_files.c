@@ -16,7 +16,7 @@
  * it ends at 0x806EED20.) */
 #define MAX_GCT 0x12000
 #define MAX_CODES 0x3000	/* SD Remix's own: 10184 bytes with all three on */
-#define MAX_OPTIONAL 0x600	/* Slippi Dolphin's optional codes, all on, with the Screen setting's: 1160 bytes */
+#define MAX_OPTIONAL 0x700	/* Slippi Dolphin's optional codes and SlippWii's, all on, with the Screen setting's: 1568 bytes */
 
 static u32 optional_bytes;
 

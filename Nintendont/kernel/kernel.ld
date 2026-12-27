@@ -102,6 +102,8 @@ SECTIONS
 		/* Slippi Online's boot codes (gecko/g_online_boot.h, read-only):
 		 * here, where there is room, not in the full data region */
 		*(.rodata.g_online_boot)
+		*(.rodata.g_opt_palstocks)
+		*(.rodata.g_opt_turngreen)
 		/* and the TLS client's tables and the matchmaking service's texts (read-only too) */
 		*libbearssl-arm.a:*(.rodata .rodata.*)
 		*so_tls.o(.rodata .rodata.*)

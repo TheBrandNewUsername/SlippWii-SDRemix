@@ -290,6 +290,40 @@ static const char *desc_sw_no_music[] = {
 	NULL
 };
 
+static const char *desc_sw_falcon_dair[] = {
+	"Captain Falcon's down air: the",
+	"hit with his body, the third",
+	"of its hitboxes, sounds like",
+	"the Home-Run Bat.",
+	"",
+	"Only you hear it. Your",
+	"opponent does not need it.",
+	NULL
+};
+
+static const char *desc_sw_pal_stocks[] = {
+	"PAL Stock Icons (UnclePunch):",
+	"the smaller stock icons of the",
+	"European version.",
+	"",
+	"Only you see it. Your",
+	"opponent does not need it.",
+	NULL
+};
+
+static const char *desc_sw_turn_green[] = {
+	"Turn Green When Actionable, by",
+	"UnclePunch: your character is",
+	"green from when he can act",
+	"again, standing or falling,",
+	"until his next move.",
+	"",
+	"Online it is only yours, and",
+	"only you see it. Offline it is",
+	"everyone.",
+	NULL
+};
+
 static const char *desc_sw_stage_exp[] = {
 	"SD Remix only: UnclePunch's",
 	"\"Stage Expansion\" Gecko code,",
@@ -398,6 +432,18 @@ FPAD_WRAPPER_REPEAT(Down)
 FPAD_WRAPPER_REPEAT(Left)
 FPAD_WRAPPER_REPEAT(Right)
 inline u32 SettingY(u32 row) { return 127 + 15 * row; }
+// The Nintendont Settings page: without the rows that are blank (the two of the memory card with its emulation
+// off, as it always is here, and the video mode with none forced) and a little closer together, so that its
+// last rows are not in the part of the picture that a CRT does not show.
+static u32 NintendontY(u32 row)
+{
+	u32 blank = 0;
+	if (row > NIN_SETTINGS_VIDEOMODE && !(ncfg->VideoMode & NIN_VID_FORCE))
+		blank += 1;
+	if (row > NIN_SETTINGS_MEMCARDMULTI && !(ncfg->Config & NIN_CFG_MEMCARDEMU))
+		blank += 2;
+	return 127 + (row - blank) * 27 / 2;
+}
 // The Slippi page: a small gap under its two actions (Check for Updates, Slippi Account), not a
 // whole blank row, which would push its last Melee code off the bottom of the screen. Its rows are
 // closer together than the other page's (66 lines for five, not 75), for the same reason, and its letters
@@ -1104,7 +1150,7 @@ static const char *const *GetMeleeDescription(int posX)
 /* Where the settings cursor is drawn: the Slippi page has its gap (SlippiY). */
 static u32 CursorY(const MenuCtx *ctx)
 {
-	return ctx->pages.selected == PAGE_SLIPPI_SETTINGS ? SlippiY(ctx->settings.posX) : SettingY(ctx->settings.posX);
+	return ctx->pages.selected == PAGE_SLIPPI_SETTINGS ? SlippiY(ctx->settings.posX) : NintendontY(ctx->settings.posX);
 }
 
 /**
@@ -1133,6 +1179,12 @@ static const char *const *GetSettingsDescription(const MenuCtx *ctx)
 			return desc_language;
 		case NIN_SETTINGS_MEMCARDBLOCKS: 
 			return desc_memcard_blocks;
+		case NIN_SETTINGS_FALCON_DAIR:
+			return desc_sw_falcon_dair;
+		case NIN_SETTINGS_PAL_STOCKS:
+			return desc_sw_pal_stocks;
+		case NIN_SETTINGS_TURN_GREEN:
+			return desc_sw_turn_green;
 		//case NIN_SETTINGS_MEMCARDMULTI: 
 		//	return desc_memcard_multi;
 		case NIN_CFG_BIT_AUTO_BOOT:
@@ -1426,6 +1478,18 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				//ctx->redraw = true;
 				break;
 
+			case NIN_SETTINGS_FALCON_DAIR:
+				ncfg->SwFlags ^= NIN_SWF_FALCON_DAIR;
+				break;
+
+			case NIN_SETTINGS_PAL_STOCKS:
+				ncfg->SwFlags ^= NIN_SWF_PAL_STOCKS;
+				break;
+
+			case NIN_SETTINGS_TURN_GREEN:
+				ncfg->SwFlags ^= NIN_SWF_TURN_GREEN;
+				break;
+
 			//case NIN_SETTINGS_SKIP_IPL:
 			//	// Skip IPL
 			//	//ctx->saveSettings = true;
@@ -1440,8 +1504,8 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 			// Blank out the memory card options if MCEMU is disabled.
 			if (!(ncfg->Config & NIN_CFG_MEMCARDEMU))
 			{
-				PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(NIN_SETTINGS_MEMCARDBLOCKS), "%29s", "");
-				PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(NIN_SETTINGS_MEMCARDMULTI), "%29s", "");
+				PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(NIN_SETTINGS_MEMCARDBLOCKS), "%29s", "");
+				PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(NIN_SETTINGS_MEMCARDMULTI), "%29s", "");
 			}
 			ctx->redraw = true;
 		}
@@ -1547,14 +1611,14 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 				item_color = GRAY;
 
 			PrintFormat(MENU_SIZE, item_color, MENU_POS_X + SETTINGS_X_START,
-				SettingY(ListLoopIndex), "%-18s:%s",
+				NintendontY(ListLoopIndex), "%-18s:%s",
 				OptionStrings[ListLoopIndex],
 				(ncfg->Config & (1 << ListLoopIndex)) ? "On " : "Off" );
 		}
 
 		// Auto Update (update.c): how often a start looks for a newer SlippWii
 		u32 every = (ncfg->Config & NIN_CFG_SW_AUTO_UPDATE_MASK) >> NIN_CFG_BIT_SW_AUTO_UPDATE;
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-10s", OptionStrings[ListLoopIndex],
 				AutoUpdateStrings[every < NIN_AUTO_UPDATE_LAST ? every : NIN_AUTO_UPDATE_OFF]);
 		ListLoopIndex++;
@@ -1564,7 +1628,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 		if (LanIndex < NIN_LAN_FIRST || LanIndex >= NIN_LAN_LAST) {
 			LanIndex = NIN_LAN_LAST; //Auto
 		}
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", OptionStrings[ListLoopIndex], LanguageStrings[LanIndex] );
 		ListLoopIndex++;
 
@@ -1590,7 +1654,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 			VideoModeIndex = NIN_VID_INDEX_AUTO;
 			break;
 		}
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-18s", OptionStrings[ListLoopIndex], VideoStrings[VideoModeIndex] );
 		ListLoopIndex++;
 
@@ -1610,7 +1674,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 				ncfg->VideoMode |= NIN_VID_FORCE_NTSC;
 				VideoModeIndex = NIN_VID_INDEX_FORCE_NTSC;
 			}
-			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 					"%-18s:%-5s", OptionStrings[ListLoopIndex], VideoModeStrings[VideoModeIndex] );
 		}
 		ListLoopIndex++;
@@ -1622,20 +1686,20 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 			if (MemCardBlocksVal > MEM_CARD_MAX) {
 				MemCardBlocksVal = 0;
 			}
-			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 					"%-18s:%-4d%s", OptionStrings[ListLoopIndex], MEM_CARD_BLOCKS(MemCardBlocksVal), MemCardBlocksVal > 2 ? "Unstable" : "");
-			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex+1),
+			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex+1),
 					"%-18s:%-4s", OptionStrings[ListLoopIndex+1], (ncfg->Config & (NIN_CFG_MC_MULTI)) ? "On " : "Off");
 		}
 		ListLoopIndex+=2;
 
 		// Patch PAL50.
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Patch PAL50", (ncfg->VideoMode & (NIN_VID_PATCH_PAL50)) ? "On " : "Off");
 		ListLoopIndex++;
 
 		// Skip GameCube IPL
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Skip IPL", (ncfg->Config & (NIN_CFG_SKIP_IPL)) ? "Yes" : "No ");
 		ListLoopIndex++;
 
@@ -1654,11 +1718,24 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 		}
 		snprintf(vidOffset, sizeof(vidOffset), "%i", ncfg->VideoOffset);
 
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Video Width", vidWidth);
 		ListLoopIndex++;
-		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SettingY(ListLoopIndex),
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Screen Position", vidOffset);
+		ListLoopIndex++;
+
+		// Captain Falcon's down air, his body's hit.
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-4s", "n0ne spike", (ncfg->SwFlags & NIN_SWF_FALCON_DAIR) ? "On " : "Off");
+		ListLoopIndex++;
+
+		// UnclePunch's two.
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-4s", "PAL Stock Icons", (ncfg->SwFlags & NIN_SWF_PAL_STOCKS) ? "On " : "Off");
+		ListLoopIndex++;
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-4s", "Turn Green", (ncfg->SwFlags & NIN_SWF_TURN_GREEN) ? "On " : "Off");
 		ListLoopIndex++;
 	} 
 	else 
