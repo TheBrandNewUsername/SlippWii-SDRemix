@@ -2279,7 +2279,7 @@ void PrintBuildInfo(void)
 	if (!rev[0])
 	{
 		const char *g = strstr(NIN_GIT_VERSION, "-g");
-		strncpy(rev, g ? g + 2 : NIN_GIT_VERSION, g ? 7 : 10);
+		snprintf(rev, sizeof(rev), "%.*s", g ? 7 : (int)strcspn(NIN_GIT_VERSION, "-"), g ? g + 2 : NIN_GIT_VERSION);
 	}
 	PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*0,
 		"[SlippWii %s][IOS%u v%u]", SLIPPWII_VERSION,
