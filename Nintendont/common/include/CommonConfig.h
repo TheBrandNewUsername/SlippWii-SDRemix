@@ -109,6 +109,7 @@ enum ninconfig
 // NIN_CFG.SwFlags: more of SlippWii's switches (Config has two bits left)
 enum ninswflags
 {
+	NIN_SWF_NIGHT		= (1<<0),	// the menus: a black background and light text (loader/source/global.c, SetNightMode)
 	// Drawing and sound only, like NIN_CFG_SW_*'s codes (kernel/Patch.c, SlippWiiOptionalCodes):
 	NIN_SWF_PAL_STOCKS	= (1<<1),	// UnclePunch's "PAL Stock Icons"
 	NIN_SWF_TURN_GREEN	= (1<<2),	// UnclePunch's "Turn Green When Actionable"
@@ -138,6 +139,7 @@ enum ninextrasettings
 	NIN_SETTINGS_FALCON_DAIR,
 	NIN_SETTINGS_PAL_STOCKS,
 	NIN_SETTINGS_TURN_GREEN,
+	NIN_SETTINGS_NIGHT_MODE,
 	NIN_SETTINGS_LAST,
 };
 

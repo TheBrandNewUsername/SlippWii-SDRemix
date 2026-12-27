@@ -334,6 +334,15 @@ static const char *desc_sw_turn_green[] = {
 	NULL
 };
 
+static const char *desc_sw_night_mode[] = {
+	"SlippWii's own menus with a",
+	"black background and light",
+	"text.",
+	"",
+	"The game is not changed.",
+	NULL
+};
+
 static const char *desc_sw_stage_exp[] = {
 	"SD Remix only: UnclePunch's",
 	"\"Stage Expansion\" Gecko code,",
@@ -1197,6 +1206,8 @@ static const char *const *GetSettingsDescription(const MenuCtx *ctx)
 			return desc_sw_pal_stocks;
 		case NIN_SETTINGS_TURN_GREEN:
 			return desc_sw_turn_green;
+		case NIN_SETTINGS_NIGHT_MODE:
+			return desc_sw_night_mode;
 		//case NIN_SETTINGS_MEMCARDMULTI: 
 		//	return desc_memcard_multi;
 		case NIN_CFG_BIT_AUTO_BOOT:
@@ -1506,6 +1517,12 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				ncfg->SwFlags ^= NIN_SWF_TURN_GREEN;
 				break;
 
+			case NIN_SETTINGS_NIGHT_MODE:
+				ncfg->SwFlags ^= NIN_SWF_NIGHT;
+				SetNightMode((ncfg->SwFlags & NIN_SWF_NIGHT) != 0);
+				ClearScreen();	// (this frame has the old background already)
+				break;
+
 			//case NIN_SETTINGS_SKIP_IPL:
 			//	// Skip IPL
 			//	//ctx->saveSettings = true;
@@ -1757,6 +1774,11 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 		ListLoopIndex++;
 		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Turn Green", (ncfg->SwFlags & NIN_SWF_TURN_GREEN) ? "On " : "Off");
+		ListLoopIndex++;
+
+		// SlippWii's menus, dark or light.
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-4s", "Night Mode", (ncfg->SwFlags & NIN_SWF_NIGHT) ? "On " : "Off");
 		ListLoopIndex++;
 	} 
 	else 

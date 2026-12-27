@@ -40,5 +40,5 @@ void PrintFormat(u8 size, const u32 color, int x, int y, const char *str, ... )
 	vsnprintf(astr, sizeof(astr), str, ap);
 
 	va_end( ap );
-	GRRLIB_PrintfTTF(x, y, myFont, astr, size, color);	
+	GRRLIB_PrintfTTF(x, y, myFont, astr, size, MenuColor(color));	
 }

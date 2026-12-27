@@ -14,6 +14,8 @@
   rows are closer together, and the blank ones are gone, so that a CRT shows the last.
 - **Sound: Stereo or Mono**, on the *Nintendont Settings* page. The game starts with it, as with a GameCube's own setting; its Sound
   option can still change it, until the next start. It was always stereo.
+- **Night Mode**, on the *Nintendont Settings* page: SlippWii's own menus with a black background and light text. The first screens of a
+  start are dark in either look: the settings are on the SD card, which cannot be read yet.
 
 ## 1.8.6
 

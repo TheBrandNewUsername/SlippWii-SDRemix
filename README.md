@@ -185,7 +185,8 @@ On the *Slippi Settings* page:
 On the *Nintendont Settings* page, at the bottom: **Sound**, stereo or mono (the game starts with it; its
 own Sound option can still change it, until the next start); **n0ne spike**, the hit of Captain Falcon's down air with his body
 sounds like the Home-Run Bat; **PAL Stock Icons** and **Turn Green**, UnclePunch's codes of [melee.tv/codes](https://melee.tv/codes): the PAL
-version's smaller stock icons, and your character in green from when he can act again until his next move.
+version's smaller stock icons, and your character in green from when he can act again until his next move;
+**Night Mode**, SlippWii's menus with a black background and light text.
 
 Except for **Stage Expansion**, the game options here change only what your own console shows and
 plays. Your opponent does not need them.

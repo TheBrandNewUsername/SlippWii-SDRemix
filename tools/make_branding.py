@@ -4,10 +4,13 @@ text, no Slippi or Nintendo logos: SlippWii is unofficial).
     python tools/make_branding.py
 
 Writes Nintendont/loader/data/background.png (640x480, the loader's
-background, built into boot.dol) and release/apps/SlippWii/icon.png
+background, built into boot.dol), background_night.png beside it (the same
+on black, for Night Mode; `--night` makes only this one, from the first,
+and needs no font) and release/apps/SlippWii/icon.png
 (128x48, the Homebrew Channel icon). Needs Pillow and Windows' Bahnschrift
 font.
 """
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -46,6 +49,25 @@ def background():
     return out
 
 
+def background_night():
+    """The same letters on black. They are dimmer there, as a long game name in the list can cross them:
+    its text is white then, and has to stay readable."""
+    day = Image.open(ROOT / 'Nintendont/loader/data/background.png').convert('RGBA')
+    night = Image.new('RGBA', day.size, (0, 0, 0, 255))
+    for y in range(day.height):
+        for x in range(day.width):
+            r, g, b, _ = day.getpixel((x, y))
+            if r < GRAY[0]:     # green on gray: how much of it, from the red
+                part, ink = (GRAY[0] - r) / (GRAY[0] - GREEN[0]), (20, 112, 42)
+            else:               # white on gray
+                part, ink = (r - GRAY[0]) / (INK[0] - GRAY[0]), (88, 88, 88)
+            if part:
+                night.putpixel((x, y), tuple(round(c * part) for c in ink) + (255,))
+    out = ROOT / 'Nintendont/loader/data/background_night.png'
+    night.save(out, optimize=True)
+    return out
+
+
 def icon():
     im = Image.new('RGBA', (128, 48), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -66,5 +88,8 @@ def icon():
 
 
 if __name__ == '__main__':
-    for path in (background(), icon()):
-        print(f'wrote {path}')
+    if sys.argv[1:] == ['--night']:
+        print(f'wrote {background_night()}')
+    else:
+        for path in (background(), background_night(), icon()):
+            print(f'wrote {path}')

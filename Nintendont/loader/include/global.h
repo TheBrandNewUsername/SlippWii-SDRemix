@@ -169,6 +169,18 @@ void ExitToLoader(int ret) NORETURN;
 void LoaderShutdown() NORETURN;
 
 void ClearScreen();
+
+/**
+ * SlippWii's Night Mode: the menus with a black background and light text.
+ * Takes effect with the next ClearScreen() and the text after it.
+ * @param on True for the dark look.
+ */
+void SetNightMode(bool on);
+
+/**
+ * The colour a text is drawn in: the one it asks for or, at night, one as light as that one is dark.
+ */
+u32 MenuColor(u32 color);
 void CloseDevices();
 void hexdump(void *d, int len);
 void DrawBuffer(void);

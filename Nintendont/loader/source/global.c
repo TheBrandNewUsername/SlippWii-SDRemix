@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 // Background image.
 #include "background_png.h"
+#include "background_night_png.h"
 
 GRRLIB_ttfFont *myFont;
 GRRLIB_texImg *background;
@@ -188,7 +189,9 @@ void Initialise(bool autoboot)
 	unzip_data(font_zip, font_zip_size, &font_ttf, &font_ttf_size);
 	gprintf("Decompressed font.ttf with %i bytes\r\n", font_ttf_size);
 	myFont = GRRLIB_LoadTTF(font_ttf, font_ttf_size);
-	background = GRRLIB_LoadTexturePNG(background_png);
+	// (The start is dark in either look: the settings are on the SD card, which is not there until the
+	// kernel runs, seconds from now, and a bright start is what Night Mode is to spare one.)
+	SetNightMode(true);
 	screen_buffer = GRRLIB_CreateEmptyTexture(rmode->fbWidth, rmode->efbHeight);
 
 	// Calculate the background image scale.
@@ -438,13 +441,40 @@ bool LoadSlippiDat(void)
 	return ConfigLoaded;
 }
 
+static bool night_mode;
+
+void SetNightMode(bool on)
+{
+	if (background != NULL && on == night_mode)
+		return;
+	night_mode = on;
+	GX_DrawDone();	// the old picture may be in use still
+	GRRLIB_FreeTexture(background);
+	background = GRRLIB_LoadTexturePNG(on ? background_night_png : background_png);
+	GX_InvalidateTexAll();	// the new one can be where the old one was
+}
+
+u32 MenuColor(u32 color)
+{
+	if (!night_mode)
+		return color;
+	// The same hue and strength with the lightness turned over (as HSL has it): black is white, maroon a
+	// light red, the dark blue a light one; red, orange and the middle gray stay.
+	const int r = R(color), g = G(color), b = B(color);
+	const int max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+	const int min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+	const int add = 255 - max - min;
+	return RGBA(r + add, g + add, b + add, A(color));
+}
+
 inline void ClearScreen()
 {
 	if (bg_isWidescreen)
 	{
 		// Clear the sides.
-		GRRLIB_Rectangle(0, 0, 80, 480, RGBA(222, 223, 224, 255), true);
-		GRRLIB_Rectangle(80+480, 0, 80, 480, RGBA(222, 223, 224, 255), true);
+		const u32 side = night_mode ? BLACK : RGBA(222, 223, 224, 255);
+		GRRLIB_Rectangle(0, 0, 80, 480, side, true);
+		GRRLIB_Rectangle(80+480, 0, 80, 480, side, true);
 	}
 	GRRLIB_DrawImg(bg_xPos, 0, background, 0, bg_xScale, 1, RGBA(255, 255, 255, 255));
 }
