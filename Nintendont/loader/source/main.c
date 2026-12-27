@@ -609,7 +609,10 @@ int main(int argc, char **argv)
 
 	Initialise(argsboot);
 	if(argsboot)	// (its settings are here already)
+	{
 		SetNightMode((ncfg->SwFlags & NIN_SWF_NIGHT) != 0);
+		SetWarmScreen((ncfg->VideoMode & NIN_VID_WARM_MASK) >> NIN_VID_WARM_SHIFT);
+	}
 
 	//for BT.c
 	CONF_GetPadDevices((conf_pads*)0x932C0000);
@@ -810,6 +813,7 @@ int main(int argc, char **argv)
 			ncfg->MemCardBlocks = 0x2;//251 blocks
 		}
 		SetNightMode((ncfg->SwFlags & NIN_SWF_NIGHT) != 0);
+		SetWarmScreen((ncfg->VideoMode & NIN_VID_WARM_MASK) >> NIN_VID_WARM_SHIFT);
 		ClearScreen();
 
 		// SlippWii is for Slippi Online: networking is always on.

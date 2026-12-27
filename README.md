@@ -12,7 +12,7 @@
 >   neither), **HUD Transparency** and **Smaller Ready, GO!**
 > - For both games: **mono** sound, **PAL Stock Icons** and **Turn Green** (UnclePunch's too), and **n0ne spike**, the bat's sound for
 >   the body hit of Captain Falcon's down air. Your opponent does not need them.
-> - **Night Mode**: the menus with a black background and light text.
+> - **Night Mode**: the menus with a black background and light text. **Warm Screen**: less blue in the menus and the game, for late nights.
 >
 > **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases). Install the normal SlippWii first, as
 > below; this one then goes beside it as an app of its own. The zip has a README with the steps.
@@ -212,7 +212,8 @@ On the *Nintendont Settings* page, at the bottom: **Sound**, stereo or mono (the
 own Sound option can still change it, until the next start); **n0ne spike**, the hit of Captain Falcon's down air with his body
 sounds like the Home-Run Bat; **PAL Stock Icons** and **Turn Green**, UnclePunch's codes of [melee.tv/codes](https://melee.tv/codes): the PAL
 version's smaller stock icons, and your character in green from when he can act again until his next move;
-**Night Mode**, SlippWii's menus with a black background and light text.
+**Night Mode**, SlippWii's menus with a black background and light text; **Warm Screen** (Mild or Strong), a warmer picture in
+the menus and the game, for late nights.
 
 Except for **Stage Expansion**, the game options here change only what your own console shows and
 plays. Your opponent does not need them.

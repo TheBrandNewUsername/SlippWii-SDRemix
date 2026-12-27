@@ -134,6 +134,7 @@ u32 IsN64Emu = 0;
 #include "gecko/g_opt_falcondair.h"	// tools/ppc/falcon_dair.s
 #include "gecko/g_opt_palstocks.h"	// UnclePunch's, from https://melee.tv/codes (kernel.ld has these two in .text)
 #include "gecko/g_opt_turngreen.h"
+#include "gecko/g_opt_warm.h"	// tools/ppc/warm_screen.s
 
 // Boundaries of the tournament mode region in NTSC-U v1.02
 /* tests: a game that never reached its first retrace (so_diag.c). Are its boot codes as they were
@@ -175,6 +176,14 @@ u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen)
 			continue;
 		memcpy(out + n, codes[i].code, codes[i].len);
 		n += codes[i].len;
+	}
+	/* "Warm Screen" (warm_screen.s): one code, with the colour its second word (after the C2's two, and a branch) */
+	i = (ConfigGetVideoMode() & NIN_VID_WARM_MASK) >> NIN_VID_WARM_SHIFT;
+	if ((i == 1 || i == 2) && n + g_opt_warm_size <= room) {
+		static const u32 colours[] = { NIN_WARM_MILD, NIN_WARM_STRONG };
+		memcpy(out + n, g_opt_warm, g_opt_warm_size);
+		memcpy(out + n + 12, &colours[i - 1], 4);
+		n += g_opt_warm_size;
 	}
 	if (screen) {
 		const MeleeCodeLineItem *item = GetMeleeCodeConfig()->items[MELEE_CODES_SCREEN_OPTION_ID];
@@ -3593,7 +3602,7 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
 		// SlippWii: Slippi Dolphin's optional codes, as the Slippi page has them (an online boot has
 		// them in its codeset; the Screen setting's code is one of the toggleables above)
 		if (!onlineGame) {
-			u32 added = SlippWiiOptionalCodes((u8*)gct_cursor, 0x500, 0);	/* (1136 bytes with all of them on) */
+			u32 added = SlippWiiOptionalCodes((u8*)gct_cursor, 0x800, 0);	/* (1728 bytes with all of them on) */
 			dbgprintf("Patch:Applying %u bytes of optional codes at 0x%08x\r\n", added, gct_cursor);
 			sync_after_write((void*)gct_cursor, added);
 			gct_cursor += added;

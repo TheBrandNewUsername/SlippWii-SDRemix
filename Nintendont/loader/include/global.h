@@ -178,6 +178,13 @@ void ClearScreen();
 void SetNightMode(bool on);
 
 /**
+ * SlippWii's Warm Screen, for the menus (the game's is the kernel's part): less green and blue.
+ * Takes effect with the next ClearScreen() and the text after it.
+ * @param level 0 off, 1 mild, 2 strong (NIN_VID_WARM_MASK's).
+ */
+void SetWarmScreen(u32 level);
+
+/**
  * The colour a text is drawn in: the one it asks for or, at night, one as light as that one is dark.
  */
 u32 MenuColor(u32 color);

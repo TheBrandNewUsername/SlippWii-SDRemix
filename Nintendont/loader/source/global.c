@@ -454,17 +454,29 @@ void SetNightMode(bool on)
 	GX_InvalidateTexAll();	// the new one can be where the old one was
 }
 
+static u32 warm = 0xFFFFFFFF;	// what every colour is multiplied by
+
+void SetWarmScreen(u32 level)
+{
+	warm = level == 1 ? NIN_WARM_MILD : level == 2 ? NIN_WARM_STRONG : 0xFFFFFFFF;
+}
+
+static u32 WarmColor(u32 color)
+{
+	return RGBA(R(color) * R(warm) / 255, G(color) * G(warm) / 255, B(color) * B(warm) / 255, A(color));
+}
+
 u32 MenuColor(u32 color)
 {
 	if (!night_mode)
-		return color;
+		return WarmColor(color);
 	// The same hue and strength with the lightness turned over (as HSL has it): black is white, maroon a
 	// light red, the dark blue a light one; red, orange and the middle gray stay.
 	const int r = R(color), g = G(color), b = B(color);
 	const int max = r > g ? (r > b ? r : b) : (g > b ? g : b);
 	const int min = r < g ? (r < b ? r : b) : (g < b ? g : b);
 	const int add = 255 - max - min;
-	return RGBA(r + add, g + add, b + add, A(color));
+	return WarmColor(RGBA(r + add, g + add, b + add, A(color)));
 }
 
 inline void ClearScreen()
@@ -472,11 +484,11 @@ inline void ClearScreen()
 	if (bg_isWidescreen)
 	{
 		// Clear the sides.
-		const u32 side = night_mode ? BLACK : RGBA(222, 223, 224, 255);
+		const u32 side = WarmColor(night_mode ? BLACK : RGBA(222, 223, 224, 255));
 		GRRLIB_Rectangle(0, 0, 80, 480, side, true);
 		GRRLIB_Rectangle(80+480, 0, 80, 480, side, true);
 	}
-	GRRLIB_DrawImg(bg_xPos, 0, background, 0, bg_xScale, 1, RGBA(255, 255, 255, 255));
+	GRRLIB_DrawImg(bg_xPos, 0, background, 0, bg_xScale, 1, warm);
 }
 
 static inline char ascii(char s)

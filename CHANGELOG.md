@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.6+sdremix.13 (this fork, from 1.8.6)
+
+- **Warm Screen**: Off, Mild or Strong, on the *Nintendont Settings* page. A warmer picture for late nights, in SlippWii's menus and in
+  the game: less blue, and on Strong a little darker too. For Melee and SD Remix. Only you see it. In the game it is a rectangle over each
+  finished frame that the picture is multiplied by, just before it goes to the TV (`tools/ppc/warm_screen.s`).
+
 ## 1.8.6+sdremix.12 (this fork, from 1.8.6)
 
 - **SD Remix, in Direct.** The "Slippi Rollback" build of the mod plays online against a friend who has the

@@ -343,6 +343,19 @@ static const char *desc_sw_night_mode[] = {
 	NULL
 };
 
+static const char *desc_sw_warm_screen[] = {
+	"A warmer picture for late",
+	"nights, in these menus and in",
+	"the game: less blue, and on",
+	"Strong a little darker too.",
+	"Off, Mild or Strong.",
+	"",
+	"Blue is harder to see with it.",
+	"Only you see it. Your",
+	"opponent does not need it.",
+	NULL
+};
+
 static const char *desc_sw_stage_exp[] = {
 	"SD Remix only: UnclePunch's",
 	"\"Stage Expansion\" Gecko code,",
@@ -461,7 +474,7 @@ static u32 NintendontY(u32 row)
 		blank += 1;
 	if (row > NIN_SETTINGS_MEMCARDMULTI && !(ncfg->Config & NIN_CFG_MEMCARDEMU))
 		blank += 2;
-	return 127 + (row - blank) * 27 / 2;
+	return 127 + (row - blank) * 66 / 5;
 }
 // The Slippi page: a small gap under its two actions (Check for Updates, Slippi Account), not a
 // whole blank row, which would push its last Melee code off the bottom of the screen. Its rows are
@@ -1208,6 +1221,8 @@ static const char *const *GetSettingsDescription(const MenuCtx *ctx)
 			return desc_sw_turn_green;
 		case NIN_SETTINGS_NIGHT_MODE:
 			return desc_sw_night_mode;
+		case NIN_SETTINGS_WARM_SCREEN:
+			return desc_sw_warm_screen;
 		//case NIN_SETTINGS_MEMCARDMULTI: 
 		//	return desc_memcard_multi;
 		case NIN_CFG_BIT_AUTO_BOOT:
@@ -1523,6 +1538,18 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				ClearScreen();	// (this frame has the old background already)
 				break;
 
+			case NIN_SETTINGS_WARM_SCREEN:
+			{
+				// Off, Mild, Strong, and Off again
+				u32 level = ((ncfg->VideoMode & NIN_VID_WARM_MASK) >> NIN_VID_WARM_SHIFT) + 1;
+				if (level > 2)
+					level = 0;
+				ncfg->VideoMode = (ncfg->VideoMode & ~NIN_VID_WARM_MASK) | (level << NIN_VID_WARM_SHIFT);
+				SetWarmScreen(level);
+				ClearScreen();
+				break;
+			}
+
 			//case NIN_SETTINGS_SKIP_IPL:
 			//	// Skip IPL
 			//	//ctx->saveSettings = true;
@@ -1779,6 +1806,12 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 		// SlippWii's menus, dark or light.
 		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
 				"%-18s:%-4s", "Night Mode", (ncfg->SwFlags & NIN_SWF_NIGHT) ? "On " : "Off");
+		ListLoopIndex++;
+
+		// ... and warmer, for late nights: the menus and the game.
+		static const char *const WarmStrings[] = { "Off", "Mild", "Strong", "Off" };
+		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-6s", "Warm Screen", WarmStrings[(ncfg->VideoMode & NIN_VID_WARM_MASK) >> NIN_VID_WARM_SHIFT]);
 		ListLoopIndex++;
 	} 
 	else 

@@ -122,6 +122,10 @@ enum ninswflags
 	NIN_SWF_REMIX_CODES	= (NIN_SWF_STAGE_EXP | NIN_SWF_HUD_FADE | NIN_SWF_SMALL_GO),
 };
 
+// "Warm Screen": what the picture is multiplied by (RGBA), in the loader's menus and in the game (kernel/Patch.c)
+#define NIN_WARM_MILD		0xFFEABEFF
+#define NIN_WARM_STRONG		0xF0C888FF
+
 enum ninextrasettings
 {
 	//NIN_SETTINGS_MAX_PADS	= NIN_CFG_BIT_LAST,
@@ -140,6 +144,7 @@ enum ninextrasettings
 	NIN_SETTINGS_PAL_STOCKS,
 	NIN_SETTINGS_TURN_GREEN,
 	NIN_SETTINGS_NIGHT_MODE,
+	NIN_SETTINGS_WARM_SCREEN,	// NIN_VID_WARM_MASK (in VideoMode)
 	NIN_SETTINGS_LAST,
 };
 
@@ -212,6 +217,10 @@ enum ninvideomode
 
 	NIN_VID_PROG		= (1<<NIN_VID_INDEX_PROG),	//important to prevent blackscreens
 	NIN_VID_PATCH_PAL50	= (1<<NIN_VID_INDEX_PATCH_PAL50), //different force behaviour
+
+	// SlippWii's "Warm Screen", two bits: nothing of the video mode's, but of the picture (SwFlags is full).
+	NIN_VID_WARM_SHIFT	= 8,		// 0 off, 1 mild, 2 strong
+	NIN_VID_WARM_MASK	= (3<<NIN_VID_WARM_SHIFT),
 };
 
 enum ninlanguage
