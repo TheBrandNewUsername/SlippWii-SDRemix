@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.6+sdremix.12 (this fork, from 1.8.6)
 
 - **SD Remix, in Direct.** The "Slippi Rollback" build of the mod plays online against a friend who has the
   same disc image on Slippi Dolphin. Its menu files are made into a folder of their own, so Melee is as

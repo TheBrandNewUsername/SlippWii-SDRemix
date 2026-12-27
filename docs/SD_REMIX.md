@@ -4,7 +4,7 @@
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
 Slippi Dolphin. It is the one modded disc SlippWii takes.
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 (see *What was tested*).
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 and 1.8.6 (see *What was tested*).
 
 ## For players
 
@@ -170,5 +170,6 @@ both had it, with the other two codes. One game in `.4` crashed as Rainbow Cruis
 Rainbow Cruise three times (44081 frames), and Mushroom Kingdom II, Jungle Japes, Fourside, Green Greens, Onett and Mute City's
 Omega version in full.
 
-**On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too. **Not yet
-played on a Wii.** Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).
+**On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too, and played on a
+Wii (2026-12-27, `1.8.6+sdremix.12`): the player's word that it works, without a log, so without numbers.
+Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).
