@@ -21,6 +21,7 @@ with and help improve the project.
 | **Rollback netcode** | Yes, the way Slippi Dolphin does it. |
 | **Direct**, **Unranked** | Work. |
 | **Teams**, **Party** | Work, with four players as on Slippi Dolphin. The Wii can't use rollback with four players, so in these modes your own inputs have extra delay, more on slower connections. Your opponents aren't affected. |
+| **SD Remix** | Direct, against a friend with the same "Slippi Rollback" build of the mod. See [`docs/SD_REMIX.md`](docs/SD_REMIX.md). |
 | **Ranked** | **Not available.** Ranked is Slippi's protected competitive mode, so SlippWii leaves it out. |
 | Input delay | Set on the Wii, with the **Delay Frames** − / + buttons on the online character select screen. |
 | Rumble, ping display | Switches on the online character select screen. The ping shows in the top left corner during a game, as on Slippi Dolphin. |

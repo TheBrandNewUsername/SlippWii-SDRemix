@@ -68,6 +68,7 @@ python tools/rollback/test/run.py                               # the savestate 
 python tools/test_update.py [--live]                            # the updater's core (--live: a download from GitHub)
 python tools/test_luckystats.py                                 # the Lucky Stats uploads (Linux, macOS)
 python tools/test_loader_slippwii.py --iso Melee.iso --zip dist/SlippWii-vX.zip   # the loader's file making, on a PC
+python tools/test_sd_remix.py --remix SD-Remix --zip dist/SlippWii-vX.zip   # the same for SD Remix's disc (docs/SD_REMIX.md)
 python tools/test_loader_accounts.py                            # the accounts: sign in, out, forget, the codes with them
 python tools/test_copy_account.py                               # the account-copy script (PowerShell; pwsh on macOS/Linux)
 python tools/test_hsd_links.py --iso Melee.iso                  # the next Slippi's linked files, C and Python

@@ -36,6 +36,7 @@ typedef unsigned char BYTE;
 #define DEV_SD 0
 #define DEV_USB 1
 #define NIN_CFG_NETWORK (1 << 13)
+#define NIN_CFG_SW_SDREMIX (1 << 28)
 
 typedef struct {
 	char GamePath[255];

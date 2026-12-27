@@ -20,11 +20,23 @@
 # The two rules do not know of each other: with Ranked shown again (SHOW_RANKED,
 # for tests of the list with six options) Exit stays where it is.
 #
+#   And the options the kernel names (its word at 0xD30034EC, a bit for each;
+#   so_diag.h, SO_MENU_HIDDEN) are not shown: none with Melee; with SD Remix
+#   Unranked, Teams and Party, which leaves Direct and Exit.
+#
 # Gecko C2 at the function's entry: r3 = menu (8: Slippi's online submenu),
 # r4 = option. Returns 0 (locked) or 1.
 
 	cmpwi	r3, 8
 	bne	1f
+	lis	r11, 0xD300
+	lwz	r11, 0x34EC(r11)	# the kernel's word (r11, r12: free at a function's entry)
+	srw	r11, r11, r4
+	andi.	r11, r11, 1
+	beq	3f
+	li	r3, 0			# locked
+	blr
+3:
 .if SHOW_RANKED == 0
 	cmpwi	r4, 0			# OPTION_RANKED_IDX
 	bne	2f

@@ -1,0 +1,106 @@
+# SD Remix
+
+[SD Remix](https://sdremix.games) is a mod of Melee that balances its characters and adds stages.
+SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
+Slippi Dolphin. It is the one modded disc SlippWii takes.
+
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 (see *What was tested*).
+
+## For players
+
+- Both players need the same disc image: SD Remix's "Slippi Rollback" build, made from NTSC 1.02
+  Melee with SD Remix's own patch. (Its "Full" build is for offline play and has another game ID:
+  SlippWii starts it without online play, as any other game.)
+- Put it where your games are and pick it in SlippWii's list. The first start takes longer: the menu
+  files are made from this disc, into `slippwii/files-sdremix/`. Melee's own stay in
+  `slippwii/files/`, and Melee plays as before.
+- **Direct only.** The Online Play menu shows *Direct* and *Exit*. In the other modes Slippi would pair
+  you with somebody who has Melee, and the two games part at once; SD Remix has the same rule on a PC.
+- One against one, as SD Remix says of its Slippi build.
+
+## What is different for this disc
+
+The loader knows the disc by its title (`SD Remix`, with Melee's `GALE01` revision 2) and tells the
+kernel (`NIN_CFG_SW_SDREMIX`). With any other disc none of this runs.
+
+1. **The menu files** (`loader/source/slippwii.c`). SD Remix has its own pictures and text in
+   `MnExtAll.usd`, `MnMaAll.usd`, `MnSlMap.usd` and `SdMenu.usd`, at their old sizes. Slippi's patches
+   fit them, and Slippi Dolphin applies them and checks nothing. SlippWii compared the result with
+   Melee's and refused it. For this disc, it is taken. `SlippiCSS_gui.dat` gets one of SD Remix's
+   pictures through its links, which Slippi's own rules allow for (`link.rs`, `LinkStatus::Modified`).
+2. **The Online Play menu** (`kernel/Patch.c`, `PatchRemixMenu`). SD Remix's program carries its own copy
+   of that menu's code, Slippi 2.2.0's of 2020, with Unranked made to do nothing. The options have
+   other numbers since: in today's menu *Party* would be the old "Log-out" (on SlippWii: back to the
+   Homebrew Channel, unasked), *Teams* the old "Log-in", and *Exit* could not be reached. It also
+   writes a pointer to `0x8131A5A4`, where Slippi 2.2.0's codes were in Dolphin. On a console that is
+   somebody else's memory. The branch to it, one instruction at `0x801B1044`, is put back to Melee's.
+3. **Direct only**: the menu's options (`tools/ppc/online_menu.s`, `SO_MENU_HIDDEN`), and a search in
+   another mode is refused (`so_client_find_match`).
+4. **The stage select** (`kernel/slippi_online/so_files.c`, `so_gct_fix_remix_stages`). SD Remix has two
+   pages: Alpha is `MnSlMap.usd`, which Slippi patches; Omega, the one it starts with, is `MnSlMop.usd`,
+   which Slippi does not know and serves as it is on the disc. Slippi's code for this screen animates two
+   pictures that its patch adds, and reads the second through the first without looking. On the Omega
+   page there is neither. Slippi Dolphin reads something at address 8 and goes on; a Wii stops. Four
+   instructions of `netplay.gct`, in memory, now skip the two when they are not there.
+
+   Putting Slippi's `MnSlMap` patch on `MnSlMop.usd` is not the way. It fits, and looks right at a
+   glance, but Slippi's patches copy bytes from anywhere in the file, pictures included, and on this page
+   eight of the pointers it makes are bytes of other pictures.
+
+Nothing the two games compute is changed: 1 and 3 are menus and pictures, 2 is one instruction of the
+main menu's set-up, and 4 is what is drawn while a stage is picked.
+
+## Why the rest needs nothing
+
+Checked against the program of SD Remix's build (its repository, tag `slippi-2.2.0`), its code compared
+word by word with Melee 1.02's (from the decompilation's assembly, which has 99.8% of it; the data
+sections were not compared):
+
+- **SlippWii's codes in the game.** 2661 words of the program differ from Melee's, in 165 places. None is
+  a word that one of the 26 codes of `g_online_boot.bin` replaces, nor one of the settings' codes
+  (`g_opt_*.bin`, widescreen).
+- **The codes' region** (Melee's tournament mode, `0x801910E0`-`0x8019AF4C`, which is wiped at the start).
+  SD Remix keeps nothing there. Its code is in the exception handlers' unused parts
+  (`0x800032C8`-`0x80005194`), the unused screenshot code, and the debug menu.
+- **Slippi's own codes** replace 26 of SD Remix's changed words, the same on a PC.
+- **Savestates.** The engine saves what Slippi Dolphin saves, less the I/O drivers' data. What
+  SD Remix's code writes at fixed addresses is either in both or in neither: nothing of it is in the parts
+  only SlippWii leaves out.
+
+## What was tested
+
+`python tools/test_sd_remix.py --remix SD-Remix --zip SlippWii-vX.Y.Z.zip`: the loader's real code, on
+a PC, with SD Remix's own menu files and stand-ins for those it does not change: a disc image, an
+extracted game, a game on USB, a second start, another build of the mod, a damaged file, a disc that
+does not fit, and the same files under Melee's title (refused, as before). The results are compared with
+`tools/vcdiff.py` and `tools/hsd_links.py`. Once (2026-12-22), all 12 files the loader made were also
+compared with what Slippi's own code makes of the same disc (Slippi Dolphin's open-vcdiff, and
+slippi-rust-extensions' `slippi-hsd`): the same bytes, SlippWii's own menu labels aside.
+
+`PatchRemixMenu` was run on SD Remix's program: it changes that one instruction, and nothing in Melee's.
+
+**On a Wii** (2026-12-23, `1.8.5-sdremix.1`, Direct against Slippi Dolphin, ping 41-42 ms): three games of
+11414, 9409 and 1830 frames at 59.94 fps. 19266 frames' checksums compared with the other side's, none
+differed. After each game it stopped at the stage select: number 4 above.
+
+That was then run on a PC with memory that stops at a wrong address, as a Wii's does: Slippi's code for the
+screen, with the models of SD Remix's two pages. It stopped at the same instruction with the same address,
+and with the change it runs on both pages, the pointer on Pokemon Stadium or not. In the same way:
+SD Remix's own code for a stage picked online (`8016E750`, `80186EC8`), for each of the numbers it can send
+(`0x32`-`0x50` Alpha, `0x62`-`0x80` Omega).
+
+**On a Wii, later builds** (2026-12-23 to 26, still from 1.8.4, all Direct against Slippi Dolphin). Games on SD Remix's
+stages of both pages, frames' checksums compared with the other side's:
+
+| Build | Games | Frames compared | Differed |
+|---|---|---|---|
+| `.2` | 22 | 192170 | none |
+| `.4` | 18 | 178346 | none |
+| `.6` | 20 | 169592 | none |
+
+In `.2`, three more games differed from frame 28: the opponent had a Gecko code on that changes stages (UnclePunch's
+"Stage Expansion") and the Wii did not. In `.4` and `.6` both had it, and one game in `.4` crashed because of that code. None of
+these is SD Remix's or SlippWii's doing, but it is the first thing to ask about when an SD Remix game desyncs.
+
+**On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too. **Not yet
+played on a Wii.** Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).

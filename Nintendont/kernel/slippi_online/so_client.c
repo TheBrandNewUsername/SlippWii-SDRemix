@@ -878,6 +878,14 @@ void so_client_find_match(const SoSearch *search)
 		c.cancel_requested = 1;
 		c.search_requested = 0;
 		set_error("Ranked is not available on SlippWii");
+	} else if (c.state != SO_CLIENT_OFF && so_sd_remix() && search->mode != SO_MODE_DIRECT) {
+		/* SD Remix's own rule for Slippi: Direct only. In the other modes Slippi pairs its
+		 * player with one who has Melee, and the two games part at once. The menu hides them
+		 * (SO_MENU_HIDDEN); this is the backstop. */
+		so_log("client: SD Remix: only Direct (mode %u asked for)", (unsigned)search->mode);
+		c.cancel_requested = 1;
+		c.search_requested = 0;
+		set_error("SD Remix: only Direct works online");
 	} else if (c.state != SO_CLIENT_OFF && c.outdated) {
 		/* (the menu locks the online modes, 0xB9: this is the backstop, and the
 		 * search during which the server said so) */

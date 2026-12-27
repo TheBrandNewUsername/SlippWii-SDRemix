@@ -179,6 +179,30 @@ u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen)
 	}
 	return n;
 }
+/* SD Remix (docs/SD_REMIX.md): its program has a branch where the main menu is set up, right after the
+ * place Slippi's codes hook, to a copy of the Online Play menu's code of its own: Slippi 2.2.0's (2020),
+ * changed so that Unranked does nothing. In today's menu its numbers are other options' ("Party" is the
+ * old "Log-out", which here is the way back to the Homebrew Channel, and "Exit" cannot be reached), and it
+ * writes a pointer to 0x8131A5A4, where Slippi 2.2.0's codes were in Dolphin and anything can be here.
+ * So Melee's own instruction goes back there, and Slippi's menu stands; what SD Remix wanted of it,
+ * no Unranked, the kernel sees to (SO_MENU_HIDDEN, so_client_find_match). Menus only: nothing of the
+ * game two players play is different for it. Only what is known is changed: a plain branch there, to
+ * code that starts with the instruction it replaced and with the address of that menu's entry. */
+#define REMIX_MENU_HOOK 0x001B1044
+#define REMIX_MENU_INSN 0x3BA30B90	/* addi r29, r3, 0xB90 */
+static void PatchRemixMenu(void)
+{
+	u32 word = read32(REMIX_MENU_HOOK), to;
+	if ((word & 0xFC000003) != 0x48000000)
+		return;
+	to = REMIX_MENU_HOOK + ((word & 0x02000000) ? (word & 0x03FFFFFC) - 0x04000000 : (word & 0x03FFFFFC));
+	if (to < 0x3100 || to >= 0x004DEC00 || read32(to) != REMIX_MENU_INSN ||
+	    read32(to + 4) != 0x3C60803E || read32(to + 8) != 0x6063B760)	/* lis, ori r3: 0x803EB760 */
+		return;
+	write32(REMIX_MENU_HOOK, REMIX_MENU_INSN);
+	so_log("patch: SD Remix's own online menu (at %08x) left out: Slippi's stands", (unsigned)(to | 0x80000000));
+}
+
 void so_patch_check_codes(void)
 {
 	u32 i, bad = 0, first = 0, base = 0x80000000u | (so_codes_at + 8);
@@ -3451,6 +3475,8 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
 			// Patch to redirect tournament mode menu to VS mode
 			write32(0x0022D638, 0x38000002);
 			dbgprintf("Patch:Redirect Melee tournament mode to VS mode\r\n");
+			if (onlineGame && so_sd_remix())
+				PatchRemixMenu();
 			gct_cursor = CODELIST_TOURNAMENT_BASE;
 			max_gct_size  = CODELIST_TOURNAMENT_END - CODELIST_TOURNAMENT_BASE;
 		}

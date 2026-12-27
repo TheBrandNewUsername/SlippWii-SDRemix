@@ -156,6 +156,8 @@ void so_disc_counters(u32 *failed, u32 *slow);
 int so_diag_log_setting(void);
 /* The loader's Quick Chat setting: 1 on (as without one), 2 in Direct only, 0 off */
 int so_quick_chat_setting(void);
+/* The disc is SD Remix's Slippi build (docs/SD_REMIX.md): the loader's word, 0 for Melee itself. */
+int so_sd_remix(void);
 /* Reads up to `size` bytes of a file into `out` through `bounce` (32-byte
  * aligned, `bounce_size` bytes), a piece at a time: for destinations the SD
  * and USB drivers must not write to directly, such as the game's memory.

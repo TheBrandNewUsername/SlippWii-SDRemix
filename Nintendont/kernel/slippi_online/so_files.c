@@ -165,11 +165,16 @@ void so_files_preload(void)
 
 int so_files_init(void)
 {
-	const char *root = so_client_config()->test_files_root;
+	const char *root = so_client_config()->test_files_root, *dir = SO_FILES_DIR;
 	char over[sizeof(so_client_config()->test_files_root) + 16];
 	int res;
 	file_count = 0;
-	so_list_dir(SO_FILES_DIR, add_file, NULL);
+	if (so_sd_remix() && so_list_dir(SO_REMIX_FILES_DIR, add_file, NULL) > 0) {
+		dir = SO_REMIX_FILES_DIR;
+		so_log("files: SD Remix: %d files made from its disc", file_count);
+	} else {
+		so_list_dir(SO_FILES_DIR, add_file, NULL);
+	}
 	if (root[0]) {
 		int before = file_count, n;
 		so_snprintf(over, sizeof(over), "%s/files", root);
@@ -185,7 +190,7 @@ int so_files_init(void)
 		for (i = 0; i < file_count; i++) {
 			char path[sizeof(over) + MAX_NAME + 1];
 			int attempt, error = 0;
-			so_snprintf(path, sizeof(path), "%s/%s", files[i].overlay ? over : SO_FILES_DIR, files[i].name);
+			so_snprintf(path, sizeof(path), "%s/%s", files[i].overlay ? over : dir, files[i].name);
 			for (attempt = 0; attempt < ATTEMPTS && !files[i].handle; attempt++)
 				files[i].handle = so_file_open(path, &error);
 			if (!files[i].handle) {
@@ -251,6 +256,10 @@ int so_files_init(void)
 			so_log("files: tests: Slippi's capture check as it was");
 		else if (!so_gct_fix_capture_check(gct_data, gct_len))
 			so_log("files: Slippi's capture check not found: a late rollback can freeze this game");
+		if (so_sd_remix())
+			so_log(so_gct_fix_remix_stages(gct_data, gct_len) ?
+				"files: SD Remix: Slippi's stage select code looks before it reads the parts its other page has not got" :
+				"files: SD Remix: Slippi's stage select code is not the one known: its screen can freeze the game");
 		{
 			/* Slippi Dolphin's optional codes, as the loader's Slippi page has them, and its
 			 * Screen setting's (so_optional_codes). Every mode of this boot runs this codeset,
@@ -333,6 +342,17 @@ static u32 code_size(const u8 *gct, u32 off)
 	return 8;
 }
 
+static int words_are(const u8 *code, const u32 *words, int n)
+{
+	while (n-- && so_get_u32(code) == *words) {
+		code += 4;
+		words++;
+	}
+	return n < 0;
+}
+
+#define END_OF_PARTS 0x190	/* bytes from the new branch to ALT_DONE */
+
 /* StartEngineLoop's CAPTURE_CHECK, as assembled. The offsets are ODB_'s: another
  * version of Slippi's codes simply does not match. */
 static int is_capture_check(const u8 *code)
@@ -343,6 +363,42 @@ static int is_capture_check(const u8 *code)
 		so_get_u32(code + 12) == 0x807E0AC9 &&	/* lwz r3, ODB_STABLE_FINALIZED_FRAME(r30) */
 		so_get_u32(code + 16) == 0x7C1F1800 &&	/* cmpw r31, r3: the frame, the finalized one */
 		(so_get_u32(code + 20) & 0xFFFF0000) == 0x40810000;	/* ble CAPTURE_END */
+}
+
+int so_gct_fix_remix_stages(u8 *gct, u32 len)
+{
+	static const u32 is[] = {
+		0x833E0010,	/* lwz r25, 0x10(r30)	the model's first part */
+		0x83390008,	/* lwz r25, 8(r25)	the second: "stage select" */
+		0x83190008,	/* lwz r24, 8(r25)	the third: "alt stage" */
+		0x83BF002C,	/* lwz r29, 0x2C(r31)	the code's own data */
+		0x839D0000,	/* lwz r28, 0(r29)	(both read again below, before they are used) */
+		0x837D0004,	/* lwz r27, 4(r29) */
+		0x3C60804D, 0x60636CAE,	/* load r3, SSS_HoveredIcon */
+	};
+	/* in the place of the third to the sixth */
+	static const u32 becomes[] = {
+		0x28190000,	/* cmplwi r25, 0 */
+		0x41820000 | END_OF_PARTS,	/* beq ALT_DONE */
+		0x83190008,	/* lwz r24, 8(r25) */
+		0x83BF002C,	/* lwz r29, 0x2C(r31) */
+	};
+	static const u32 again[] = { 0x839D0000, 0x837D0004, 0x835D0008 };	/* ANIMATE_START: r28, r27, r26 */
+	static const u32 end[] = { 0x7FC3F378, 0x3D808037, 0x618C0780 };	/* ALT_DONE: JObj_Anim(r30) */
+	u32 at, found = 0, i;
+	for (at = 8; at + 12 + END_OF_PARTS + sizeof(end) <= len; at += 4) {
+		if (!words_are(gct + at, is, 8) || !words_are(gct + at + 0x40, again, 3) ||
+		    !words_are(gct + at + 12 + END_OF_PARTS, end, 3))
+			continue;
+		if (found)
+			return 0;
+		found = at;
+	}
+	if (!found)
+		return 0;
+	for (i = 0; i < 4; i++)
+		so_put_u32(gct + found + 8 + i * 4, becomes[i]);
+	return 1;
 }
 
 int so_gct_fix_capture_check(u8 *gct, u32 len)

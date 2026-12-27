@@ -17,6 +17,7 @@
 #include "global.h"
 
 #define SO_FILES_DIR "/slippwii/files"
+#define SO_REMIX_FILES_DIR "/slippwii/files-sdremix"	/* the same files, made from SD Remix's disc (loader: slippwii.c) */
 #define SO_GCT_PATH "/slippwii/netplay.gct"
 
 /* Lists the replacement files and loads the codeset (onto the online heap).
@@ -73,5 +74,19 @@ u32 so_gct_append(u8 *gct, u32 len, u32 max, const u8 *codes, u32 n);
  * pages' scan. Returns 1 when it has done it; 0 when it finds no one check like
  * that (another version of Slippi's codes). */
 int so_gct_fix_capture_check(u8 *gct, u32 len);
+
+/* For SD Remix (docs/SD_REMIX.md), in place. Slippi's stage select animates two pictures that its patch
+ * adds to MnSlMap.usd, "stage select" and "alt stage" (StageSelectTextProc.asm): the second and third
+ * parts of one model. SD Remix's other page, the one it starts with, is a file of its own, MnSlMop.usd,
+ * which Slippi has no patch for: there the model has one part, the second is a null pointer, and the
+ * third is read through it. Slippi Dolphin gets away with a read at address 8; a Wii stops there ("CRASH:
+ * exception 2 ... data address 00000008", as soon as the screen for the next stage comes up).
+ *
+ * So the code looks first: without a second part it goes on where it does when the two are done, which
+ * animates the model itself. (Slippi's patch must not be put on MnSlMop.usd instead: it builds some of
+ * its pointers out of bytes of Melee's pictures, which are others there.) Two loads that are made again
+ * a few instructions later make room for it. Returns 1 when it has done it, 0 when it does not find
+ * exactly this code once (another version of Slippi's codes). */
+int so_gct_fix_remix_stages(u8 *gct, u32 len);
 
 #endif

@@ -267,6 +267,7 @@ int main(int argc, char **argv)
 		devices[DEV_USB] = &present;
 	SlippWii_Prepare(cmd, 0);
 	printf("RESULT network=%d account=%s\n", (cfg.Config & NIN_CFG_NETWORK) ? 1 : 0, SlippWii_AccountLine);
+	printf("RESULT sdremix=%d\n", (cfg.Config & NIN_CFG_SW_SDREMIX) ? 1 : 0);
 	return 0;
 }
 #endif

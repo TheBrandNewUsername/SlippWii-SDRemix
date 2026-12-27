@@ -158,6 +158,8 @@ u32 so_disc_idle_ms(void) { return 1000; }
 void so_disc_counters(u32 *failed, u32 *slow) { *failed = 2; *slow = 1; }
 int so_diag_log_setting(void) { return host_diag_log; }
 int so_quick_chat_setting(void) { return 1; }
+int host_sd_remix;
+int so_sd_remix(void) { return host_sd_remix; }
 
 int so_log_take(char *out, int size) { (void)out; (void)size; return 0; }
 
@@ -173,9 +175,16 @@ void so_set_status(const char *fmt, ...)
 
 const char *so_status(void) { return status; }
 int so_platform_init(void) { return 0; }
+const char *host_dirs[2];
+char host_opened[64];
 int so_list_dir(const char *path, void (*fn)(const char *name, u32 size, void *ctx), void *ctx)
 {
-	(void)path; (void)fn; (void)ctx;
+	int i;
+	for (i = 0; i < 2; i++)
+		if (host_dirs[i] && !strcmp(host_dirs[i], path)) {
+			fn("MnMaAll.usd", 100, ctx);
+			return 1;
+		}
 	return -1;
 }
 void *so_platform_file_cache(u32 *size)
@@ -203,7 +212,12 @@ int so_disc_read(u32 offset, void *buf, u32 len)
 }
 void so_fs_lock(void) {}
 void so_fs_unlock(void) {}
-void *so_file_open(const char *path, int *error) { (void)path; *error = 4; return NULL; }
+void *so_file_open(const char *path, int *error)
+{
+	so_snprintf(host_opened, sizeof(host_opened), "%s", path);
+	*error = 4;
+	return NULL;
+}
 int so_file_read_at(void *file, u32 offset, u8 *out, u32 size, u8 *bounce, u32 bounce_size)
 {
 	(void)file; (void)offset; (void)out; (void)size; (void)bounce; (void)bounce_size;

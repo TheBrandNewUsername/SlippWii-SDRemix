@@ -860,6 +860,54 @@ static void test_gct(void)
 	}
 
 	{
+		/* SD Remix's stage select (so_gct_fix_remix_stages): changed once, only where the code before,
+		 * after and at the branch's end is the known one */
+		static const u32 code[] = { 0x833E0010, 0x83390008, 0x83190008, 0x83BF002C, 0x839D0000, 0x837D0004,
+			0x3C60804D, 0x60636CAE };
+		static u8 g[0x400], was[0x400];
+		int i, changed = 0;
+		memset(g, 0x60, sizeof(g));
+		for (i = 0; i < 8; i++)
+			so_put_u32(g + 0x40 + i * 4, code[i]);
+		so_put_u32(g + 0x80, 0x839D0000);
+		so_put_u32(g + 0x84, 0x837D0004);
+		so_put_u32(g + 0x88, 0x835D0008);
+		so_put_u32(g + 0x1DC, 0x7FC3F378);
+		so_put_u32(g + 0x1E0, 0x3D808037);
+		so_put_u32(g + 0x1E4, 0x618C0780);
+		memcpy(was, g, sizeof(g));
+		g[0x1DF] ^= 1;	/* the branch would end somewhere else */
+		CHECK(so_gct_fix_remix_stages(g, sizeof(g)) == 0);
+		g[0x1DF] ^= 1;
+		CHECK(so_gct_fix_remix_stages(g, 0x1E4) == 0);	/* cut short */
+		CHECK(memcmp(g, was, sizeof(g)) == 0);
+		CHECK(so_gct_fix_remix_stages(g, sizeof(g)) == 1);
+		CHECK(so_get_u32(g + 0x48) == 0x28190000 && so_get_u32(g + 0x4C) == 0x41820190);
+		CHECK(so_get_u32(g + 0x50) == 0x83190008 && so_get_u32(g + 0x54) == 0x83BF002C);
+		for (i = 0; i < (int)sizeof(g); i += 4)
+			changed += memcmp(g + i, was + i, 4) != 0;
+		CHECK_INT(changed, 4);
+		CHECK(so_gct_fix_remix_stages(g, sizeof(g)) == 0);	/* done already */
+	}
+
+	{
+		const char *gct_path = getenv("SO_TEST_GCT_REMIX");	/* a release's netplay.gct: OUT gets it with the change */
+		const char *out_path = getenv("SO_TEST_GCT_REMIX_OUT");
+		static u8 g[0x10000];
+		u32 n = gct_path ? load_file(gct_path, g, sizeof(g)) : 0;
+		if (gct_path) {
+			CHECK(n && so_gct_fix_remix_stages(g, n) == 1);
+			if (out_path) {
+				FILE *f = fopen(out_path, "wb");
+				CHECK(f && fwrite(g, 1, n, f) == n);
+				if (f)
+					fclose(f);
+			}
+			printf("  real codeset: SD Remix's stage select change made\n");
+		}
+	}
+
+	{
 		const char *old_path = getenv("SO_TEST_GCT_OLD"), *new_path = getenv("SO_TEST_GCT_NEW");
 		static u8 a[0x10000], b[0x10000];
 		static const u32 dolphin_only[] = { 0x803761EC, 0x80376238 };	/* as so_files.c */
@@ -914,6 +962,27 @@ static void test_disc_files(void)
 	}
 	CHECK_INT(so_files_size("GrPs.dat"), 0);	/* the disc serves the rest itself */
 	test_set_disc(NULL, 0);
+}
+
+/* The menu files made from SD Remix's disc have a folder of their own (docs/SD_REMIX.md) */
+static void test_remix_files(void)
+{
+	static u8 arena[0x20000];
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	host_dirs[0] = SO_FILES_DIR;
+	host_dirs[1] = SO_REMIX_FILES_DIR;
+	so_files_init();	/* Melee: never the other folder */
+	CHECK(!strcmp(host_opened, "/slippwii/files/MnMaAll.usd"));
+	host_sd_remix = 1;
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	CHECK(!strcmp(host_opened, "/slippwii/files-sdremix/MnMaAll.usd"));
+	host_dirs[1] = NULL;	/* (files made on a PC: one folder for both) */
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_files_init();
+	CHECK(!strcmp(host_opened, "/slippwii/files/MnMaAll.usd"));
+	host_sd_remix = 0;
+	host_dirs[0] = NULL;
 }
 
 /* ---- so_logfile ------------------------------------------------------------ */
@@ -1188,6 +1257,7 @@ int main(void)
 	RUN(test_text);
 	RUN(test_gct);
 	RUN(test_disc_files);
+	RUN(test_remix_files);
 	RUN(test_logfile);
 	RUN(test_mq);
 	RUN(test_suggest);

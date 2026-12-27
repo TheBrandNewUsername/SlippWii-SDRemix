@@ -420,7 +420,8 @@ int _main( int argc, char *argv[] )
 	// (first, the word that sends the game back to the Homebrew Channel, so_diag.h:
 	// this memory outlives a restart, and the last session may have ended by it)
 	write32(SO_TEST_EXIT_WORD, 0);
-	sync_after_write((void*)SO_TEST_EXIT_WORD, 4);
+	write32(SO_MENU_HIDDEN, so_sd_remix() ? SO_MENU_HIDDEN_REMIX : 0);
+	sync_after_write((void*)SO_TEST_EXIT_WORD, 16);
 	if (UseNetwork == 1)
 		so_client_init();
 

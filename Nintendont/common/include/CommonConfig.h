@@ -64,6 +64,8 @@ enum ninconfigbitpos
 	NIN_CFG_BIT_SW_FRIENDLY	= (24),		// Slippi Dolphin's "Show Friendly Player Indicators"
 	NIN_CFG_BIT_SW_AUTO_UPDATE = (25),	// "Auto Update" (the loader's, update.c): three bits, 25 to 27,
 						// NIN_AUTO_UPDATE_*. The kernel never reads them
+	NIN_CFG_BIT_SW_SDREMIX	= (28),		// not a setting: the disc being started is SD Remix's Slippi build. The
+						// loader says so at each start (slippwii.c), after the settings are saved
 
 	// Internal kernel settings.
 	NIN_CFG_BIT_MC_SLOTB	= (31),	// Slot B image is loaded
@@ -99,6 +101,7 @@ enum ninconfig
 	NIN_CFG_SW_CHAT_DIRECT	= (1<<NIN_CFG_BIT_SW_CHAT_DIRECT),
 	NIN_CFG_SW_FRIENDLY	= (1<<NIN_CFG_BIT_SW_FRIENDLY),
 	NIN_CFG_SW_AUTO_UPDATE_MASK = (7<<NIN_CFG_BIT_SW_AUTO_UPDATE),
+	NIN_CFG_SW_SDREMIX	= (1<<NIN_CFG_BIT_SW_SDREMIX),
 
 	NIN_CFG_MC_SLOTB	= (1<<NIN_CFG_BIT_MC_SLOTB),
 };

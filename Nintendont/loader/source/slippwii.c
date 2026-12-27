@@ -18,6 +18,15 @@
  * that isn't the drive SlippWii started from, the files and the account are
  * put there too. A missing account or a disc the patches don't fit is
  * explained on screen, with the choice to start Melee without online play.
+ *
+ * SD Remix (docs/SD_REMIX.md): the one modded disc taken. Its Slippi build has
+ * Melee's game ID and revision, and its own pictures and text in four of the menu
+ * files, at their old sizes; Slippi Dolphin applies the same patches to them and
+ * checks nothing. So here, for that disc, a file made from the disc need not be
+ * the manifest's, and what is made goes to a folder of its own, beside Melee's:
+ *
+ *   /slippwii/files-sdremix/       all of the manifest's files, made from SD Remix's disc
+ *   /slippwii/ready-sdremix.txt    as ready.txt, for this manifest and this disc
  */
 #include <gccore.h>
 #include <malloc.h>
@@ -45,6 +54,7 @@ extern u32 Shutdown;	/* menu.c */
 char SlippWii_AccountLine[64];
 
 static const char *src_dev, *dst_dev;	/* "sd"/"usb": SlippWii's own drive, the game's */
+static int remix;	/* the disc being started is SD Remix */
 
 /* ---- the screen ---------------------------------------------------------- */
 
@@ -220,6 +230,10 @@ static void make_dirs(const char *dev)
 		snprintf(path, sizeof(path), "%s:%s/slippwii/files", dev, SlippWiiFilesRoot);
 		f_mkdir_char(path);
 	}
+	if (remix) {
+		files_path(path, sizeof(path), dev, "files-sdremix");
+		f_mkdir_char(path);
+	}
 }
 
 /* ---- the disc ---------------------------------------------------------------- */
@@ -238,6 +252,8 @@ typedef struct {
 	u8 *fst;		/* the file table */
 	u32 fst_size;
 	char path[300];		/* the image, or the extracted game's folder */
+	char title[0x60];	/* the header's name of the game */
+	u32 print;		/* CRC-32 of the header and of where the disc's program and file table are */
 } Disc;
 
 static int disc_read(Disc *d, u64 offset, void *buf, u32 len)
@@ -289,10 +305,18 @@ static void disc_close(Disc *d)
 	d->fst = NULL;
 }
 
+/* What tells one disc from another: its header (0x80 bytes; the name is at 0x20), and the 0x20
+ * bytes at 0x420 (where the program and the file table are). */
+static void disc_describe(Disc *d, const u8 *head, const u8 *at)
+{
+	memcpy(d->title, head + 0x20, sizeof(d->title) - 1);
+	d->print = (u32)vcdiff_crc32(vcdiff_crc32(0, head, 0x80), at, 0x20);
+}
+
 /* Opens the chosen game; *id gets its 8-byte header. 0, or -1. */
 static int disc_open(Disc *d, unsigned CurDICMD, u32 ISOShift, u8 id[8])
 {
-	u8 head[0x20] ALIGNED(32);
+	u8 head[0x80] ALIGNED(32);
 	memset(d, 0, sizeof(*d));
 	d->base = (u64)ISOShift << 2;
 	if (CurDICMD) {
@@ -313,6 +337,8 @@ static int disc_open(Disc *d, unsigned CurDICMD, u32 ISOShift, u8 id[8])
 			return -1;
 		}
 		memcpy(id, boot, 8);
+		if (n >= 0x440)
+			disc_describe(d, boot, boot + 0x420);
 		free(boot);
 		return 0;
 	} else {
@@ -348,9 +374,14 @@ static int disc_open(Disc *d, unsigned CurDICMD, u32 ISOShift, u8 id[8])
 			free(map);
 		}
 	}
-	if (disc_read(d, 0, head, 0x20) < 0)
+	if (disc_read(d, 0, head, 0x80) < 0)
 		return -1;
 	memcpy(id, head, 8);
+	{
+		u8 at[0x20] ALIGNED(32);
+		if (disc_read(d, 0x420, at, 0x20) == 0)
+			disc_describe(d, head, at);
+	}
 	return 0;
 }
 
@@ -510,20 +541,39 @@ static const char *base_name(const char *path)
 	return slash ? slash + 1 : path;
 }
 
-/* The game's drive already has every file at its size, made for this manifest. */
+/* Where a manifest's file ("files/NAME") goes on the game's drive, or is read from: for SD Remix,
+ * the folder of its own. */
+static void made_path(char *out, size_t size, const char *dev, const char *path)
+{
+	char rel[64];
+	if (!remix) {
+		files_path(out, size, dev, path);
+		return;
+	}
+	snprintf(rel, sizeof(rel), "files-sdremix/%s", base_name(path));
+	files_path(out, size, dev, rel);
+}
+
+static const char *ready_name(void)
+{
+	return remix ? "ready-sdremix.txt" : "ready.txt";
+}
+
+/* The game's drive already has every file at its size, made for this manifest. (A linked file made
+ * from SD Remix's disc can have another size than the manifest's: that it is there is enough.) */
 static int ready(const Entry *e, int n, u32 stamp)
 {
 	char path[128];
 	u32 size;
 	char *text;
 	int i, ok;
-	files_path(path, sizeof(path), dst_dev, "ready.txt");
+	files_path(path, sizeof(path), dst_dev, ready_name());
 	text = (char *)load(path, &size);
 	ok = text && strtoul(text, NULL, 16) == stamp;
 	free(text);
 	for (i = 0; ok && i < n; i++) {
-		files_path(path, sizeof(path), dst_dev, e[i].path);
-		ok = size_of(path) == (long)e[i].size;
+		made_path(path, sizeof(path), dst_dev, e[i].path);
+		ok = remix && e[i].kind == KIND_LINK ? size_of(path) > 0 : size_of(path) == (long)e[i].size;
 	}
 	return ok;
 }
@@ -534,8 +584,13 @@ static void files_failed(const char *file, const char *why)
 	say(MAROON, "SlippWii could not make Slippi's online menus:");
 	say(MAROON, "  %s: %.40s", file, why);
 	say(BLACK, "");
-	say(BLACK, "SlippWii needs an unmodified NTSC 1.02 Melee disc image");
-	say(BLACK, "(GALE01, revision 2): the same one Slippi uses. Also put");
+	if (remix) {
+		say(BLACK, "SD Remix has to be its \"Slippi Rollback\" build, made from");
+		say(BLACK, "NTSC 1.02 Melee: the same one it uses on a PC. Also put");
+	} else {
+		say(BLACK, "SlippWii needs an unmodified NTSC 1.02 Melee disc image");
+		say(BLACK, "(GALE01, revision 2): the same one Slippi uses. Also put");
+	}
 	say(BLACK, "all of SlippWii's files on the SD card again (from its zip).");
 	ask_offline_or_exit();
 }
@@ -552,7 +607,7 @@ static void link_unload(void *ctx, u8 *data)
 	free(data);
 }
 
-static void prepare_files(unsigned int CurDICMD, u32 ISOShift)
+static void prepare_files(unsigned int CurDICMD, u32 ISOShift, u32 print)
 {
 	char path[128];
 	u32 manifest_size, i;
@@ -569,6 +624,8 @@ static void prepare_files(unsigned int CurDICMD, u32 ISOShift)
 	if (!manifest)
 		return;	/* not the release layout (files made on a PC): use them as they are */
 	stamp = (u32)vcdiff_crc32(0, (u8 *)manifest, manifest_size);
+	if (remix)
+		stamp ^= print;	/* another build of SD Remix: made again */
 	n = parse_manifest(manifest, e, MAX_ENTRIES);
 	free(manifest);
 	if (n <= 0) {
@@ -587,7 +644,7 @@ static void prepare_files(unsigned int CurDICMD, u32 ISOShift)
 
 		screen_clear();
 		say(BLACK, "SlippWii: getting Slippi's online menus ready");
-		say(BLACK, "from your disc (only the first time)...");
+		say(BLACK, remix ? "from your SD Remix disc (only the first time)..." : "from your disc (only the first time)...");
 		say(BLACK, "");
 		say(BLACK, "%2u/%d  %s", i + 1, n, name);
 		screen_draw(NULL, NULL);
@@ -646,12 +703,15 @@ static void prepare_files(unsigned int CurDICMD, u32 ISOShift)
 			if (!out)
 				error = "missing (put SlippWii's files on the SD card again)";
 		}
-		if (!error && (out_size != e[i].size || vcdiff_crc32(0, out, out_size) != e[i].crc))
+		/* (SD Remix's own menu files give other results than Melee's: they are what Slippi Dolphin
+		 * makes of them, too. The files the release ships are checked as ever.) */
+		if (!error && !(remix && e[i].kind != KIND_COPY)
+		    && (out_size != e[i].size || vcdiff_crc32(0, out, out_size) != e[i].crc))
 			error = e[i].kind != KIND_COPY ? "the result is wrong: not an unmodified NTSC 1.02 disc"
 						       : "damaged (put SlippWii's files on the SD card again)";
 		if (!error) {
-			files_path(path, sizeof(path), dst_dev, e[i].path);
-			if (e[i].kind == KIND_COPY && strcmp(src_dev, dst_dev) == 0)
+			made_path(path, sizeof(path), dst_dev, e[i].path);
+			if (e[i].kind == KIND_COPY && strcmp(src_dev, dst_dev) == 0 && !remix)
 				;	/* already there */
 			else if (save(path, out, out_size) < 0)
 				error = "could not be written to the SD card (is it full or locked?)";
@@ -669,7 +729,7 @@ static void prepare_files(unsigned int CurDICMD, u32 ISOShift)
 	{
 		char text[16];
 		snprintf(text, sizeof(text), "%08lx\n", (unsigned long)stamp);
-		files_path(path, sizeof(path), dst_dev, "ready.txt");
+		files_path(path, sizeof(path), dst_dev, ready_name());
 		save(path, text, strlen(text));
 	}
 	FlushDevices();
@@ -693,7 +753,7 @@ static void apply_edits(void)
 		UINT n = 0;
 		u8 *buf;
 		snprintf(rel, sizeof(rel), "files/%s", e->file);
-		files_path(path, sizeof(path), dst_dev, rel);
+		made_path(path, sizeof(path), dst_dev, rel);
 		if (f_open_char(&f, path, FA_READ | FA_WRITE | FA_OPEN_EXISTING) != FR_OK)
 			continue;
 		buf = memalign(32, e->size);
@@ -717,6 +777,8 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
 {
 	u8 id[8];
 	Disc disc;
+	remix = 0;
+	ncfg->Config &= ~NIN_CFG_SW_SDREMIX;
 	SlippWii_AccountLine[0] = '\0';
 	src_dev = devices[DEV_SD] ? "sd" : "usb";
 	dst_dev = GetRootDevice();
@@ -737,6 +799,11 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
 	}
 	if (!(ncfg->Config & NIN_CFG_NETWORK))
 		return;
+	/* ("SSBM: SD Remix Slippi Rollback": its Slippi build, the one with Melee's game ID) */
+	if (strstr(disc.title, "SD Remix") != NULL) {
+		remix = 1;
+		ncfg->Config |= NIN_CFG_SW_SDREMIX;	/* the kernel's part: so_files.c, so_client.c, Patch.c */
+	}
 
 	/* The game's drive gets SlippWii's online code and settings. */
 	if (strcmp(src_dev, dst_dev) != 0) {
@@ -746,7 +813,7 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
 	}
 	check_account();	/* first: without one there's no online play to get ready */
 	if (ncfg->Config & NIN_CFG_NETWORK) {
-		prepare_files(CurDICMD, ISOShift);
+		prepare_files(CurDICMD, ISOShift, disc.print);
 		apply_edits();
 	}
 	FlushDevices();

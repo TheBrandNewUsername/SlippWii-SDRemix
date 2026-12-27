@@ -49,6 +49,12 @@ void so_diag_start(const SoConfig *config);
  * 6 and 7 IOS. */
 #define SO_EXIT_STEP (SO_TEST_EXIT_WORD + 8)
 
+/* The Online Play menu's options that are not shown, a bit for each (tools/ppc/online_menu.s, which
+ * reads it whenever the menu asks; Ranked is not shown whatever it says). Set at every start (main.c):
+ * 0, or with SD Remix all but Direct: Unranked, Teams and Party. */
+#define SO_MENU_HIDDEN (SO_TEST_EXIT_WORD + 12)
+#define SO_MENU_HIDDEN_REMIX (1 << 1 | 1 << 3 | 1 << 4)
+
 /* Sends the game back to the Homebrew Channel: it stops at its next retrace,
  * and the kernel's exit then starts the Channel. `who` is for the log. */
 void so_diag_request_exit(const char *who);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **SD Remix, in Direct.** The "Slippi Rollback" build of the mod plays online against a friend who has the
+  same disc image on Slippi Dolphin. Its menu files are made into a folder of their own, so Melee is as
+  it was. The Online Play menu shows only *Direct* and *Exit* for it ([docs/SD_REMIX.md](docs/SD_REMIX.md)).
+
 ## 1.8.6
 
 - **Auto Boot.** SlippWii can start your last game straight away, without the menu. Hold **B** as it

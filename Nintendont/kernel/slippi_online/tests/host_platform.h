@@ -14,6 +14,9 @@ void test_set_disc(const u8 *disc, u32 len);
 const char *test_log_file(const char *path, u32 *len);
 void test_log_files_reset(void);
 extern int host_diag_log;	/* what so_diag_log_setting says */
+extern int host_sd_remix;	/* what so_sd_remix says */
+extern const char *host_dirs[2];	/* the folders so_list_dir finds, a file "MnMaAll.usd" in each */
+extern char host_opened[64];	/* the last path so_file_open was asked for */
 extern int host_log_files_fail;	/* writes there fail (no card) */
 
 #endif
