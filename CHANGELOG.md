@@ -1,12 +1,16 @@
 # Changelog
 
+## 1.9.0+sdremix.15 (this fork, from 1.9.0)
+
+- **Warm Screen is milder.** Both levels change the picture 15% less.
+- **Turn Green can be on in Ranked**, as Slippi's own L-cancel flash can. Test build 14 refused to search with it on.
+
 ## 1.9.0+sdremix.14 (this fork, from 1.9.0)
 
 - **Everything of SlippWii 1.9.0**, Ranked included, for Melee. This fork's additions are as they were.
 - **SD Remix is still Direct only.** Ranked is hidden for it with the other modes, and refused. Its disc image does not go through the new
   one-time check, which is of Melee's image, and leaves what is remembered of that alone.
-- **Ranked needs Turn Green off.** A search with it on says so: it is a training aid, and not one of the codes Slippi has as options. The other
-  settings change only what one's own console draws or plays, and stay on.
+- Ranked needed Turn Green off (in this build only).
 
 ## 1.8.6+sdremix.13 (this fork, from 1.8.6)
 

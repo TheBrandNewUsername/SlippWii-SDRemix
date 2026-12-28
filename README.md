@@ -11,7 +11,7 @@
 > - For SD Remix, UnclePunch's Gecko codes as settings: **Stage Expansion** (it changes the game, so both players need it, or
 >   neither), **HUD Transparency** and **Smaller Ready, GO!**
 > - For both games: **mono** sound, **PAL Stock Icons** and **Turn Green** (UnclePunch's too), and **n0ne spike**, the bat's sound for
->   the body hit of Captain Falcon's down air. Your opponent does not need them. (Ranked can only be played with Turn Green off.)
+>   the body hit of Captain Falcon's down air. Your opponent does not need them.
 > - **Night Mode**: the menus with a black background and light text. **Warm Screen**: less blue in the menus and the game, for late nights.
 >
 > **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases). Install the normal SlippWii first, as

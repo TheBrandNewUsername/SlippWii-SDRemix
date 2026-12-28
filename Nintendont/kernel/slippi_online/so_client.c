@@ -969,13 +969,6 @@ void so_client_find_match(const SoSearch *search)
 		c.cancel_requested = 1;
 		c.search_requested = 0;
 		set_error("SD Remix: only Direct works online");
-	} else if (c.state != SO_CLIENT_OFF && search->mode == SO_MODE_RANKED && so_turn_green()) {
-		/* A training aid, and none of Slippi's own optional codes: not in games that count for a rank.
-		 * (The other settings' codes of this fork change what one's own console draws or plays.) */
-		so_log("client: Ranked: Turn Green is on: not searching");
-		c.cancel_requested = 1;
-		c.search_requested = 0;
-		set_error("Switch Turn Green off to play Ranked");
 	} else if (c.state != SO_CLIENT_OFF && c.outdated) {
 		/* (the menu locks the online modes, 0xB9: this is the backstop, and the
 		 * search during which the server said so) */

@@ -123,8 +123,8 @@ enum ninswflags
 };
 
 // "Warm Screen": what the picture is multiplied by (RGBA), in the loader's menus and in the game (kernel/Patch.c)
-#define NIN_WARM_MILD		0xFFEABEFF
-#define NIN_WARM_STRONG		0xF0C888FF
+#define NIN_WARM_MILD		0xFFEDC8FF
+#define NIN_WARM_STRONG		0xF2D09AFF
 
 enum ninextrasettings
 {

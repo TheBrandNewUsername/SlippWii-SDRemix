@@ -160,8 +160,6 @@ int so_diag_log_setting(void) { return host_diag_log; }
 int so_quick_chat_setting(void) { return 1; }
 int host_sd_remix;
 int so_sd_remix(void) { return host_sd_remix; }
-int host_turn_green;
-int so_turn_green(void) { return host_turn_green; }
 int host_remix_codes;
 int so_remix_codes(void) { return host_sd_remix && host_remix_codes; }
 

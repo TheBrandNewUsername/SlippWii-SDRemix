@@ -563,11 +563,6 @@ int so_sd_remix(void)
 	return ConfigGetConfig(NIN_CFG_SW_SDREMIX) != 0;
 }
 
-int so_turn_green(void)
-{
-	return (ncfg->SwFlags & NIN_SWF_TURN_GREEN) != 0;
-}
-
 int so_remix_codes(void)
 {
 	return so_sd_remix() && (ncfg->SwFlags & NIN_SWF_REMIX_CODES) != 0;

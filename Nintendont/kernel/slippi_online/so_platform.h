@@ -163,9 +163,7 @@ int so_diag_log_setting(void);
 int so_quick_chat_setting(void);
 /* The disc is SD Remix's Slippi build (docs/SD_REMIX.md): the loader's word, 0 for Melee itself. */
 int so_sd_remix(void);
-/* The "Turn Green" setting is on. */
-int so_turn_green(void);
-/* SD Remix with one of its own codes on ("Stage Expansion" and the two after it): the codeset gets them (so_files.c). */
+/* ... with one of its own codes on ("Stage Expansion" and the two after it): the codeset gets them (so_files.c). */
 int so_remix_codes(void);
 /* Reads up to `size` bytes of a file into `out` through `bounce` (32-byte
  * aligned, `bounce_size` bytes), a piece at a time: for destinations the SD

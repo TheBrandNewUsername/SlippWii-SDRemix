@@ -460,7 +460,6 @@ void so_disc_counters(u32 *failed, u32 *slow) { *failed = *slow = 0; }
 int so_diag_log_setting(void) { return 0; }
 int so_quick_chat_setting(void) { return 1; }
 int so_sd_remix(void) { return getenv("SO_SD_REMIX") != NULL; }
-int so_turn_green(void) { return 0; }
 int so_remix_codes(void) { return so_sd_remix() && getenv("SO_REMIX_CODES") != NULL; }
 
 u32 so_optional_codes(u8 *out, u32 room)
