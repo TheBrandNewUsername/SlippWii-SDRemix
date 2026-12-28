@@ -4,7 +4,7 @@
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
 Slippi Dolphin. It is the one modded disc SlippWii takes.
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 and 1.8.6 (see *What was tested*).
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 and 1.8.6 (see *What was tested*); this one, from 1.9.0, not yet.
 
 ## For players
 
@@ -34,8 +34,10 @@ kernel (`NIN_CFG_SW_SDREMIX`). With any other disc none of this runs.
    Homebrew Channel, unasked), *Teams* the old "Log-in", and *Exit* could not be reached. It also
    writes a pointer to `0x8131A5A4`, where Slippi 2.2.0's codes were in Dolphin. On a console that is
    somebody else's memory. The branch to it, one instruction at `0x801B1044`, is put back to Melee's.
-3. **Direct only**: the menu's options (`tools/ppc/online_menu.s`, `SO_MENU_HIDDEN`), and a search in
-   another mode is refused (`so_client_find_match`).
+3. **Direct only**: the menu's options (`tools/ppc/online_menu.s`, `SO_MENU_SHOWN`), and a search in
+   another mode, Ranked too, is refused (`so_client_find_match`). The player's rank is not looked up.
+   The loader does not put this image through the check that Ranked wants of Melee's (`disc_check_first`:
+   Slippi's lists do not know it), and keeps nothing of it in `disc-check.txt`, which holds one image's.
 4. **The stage select** (`kernel/slippi_online/so_files.c`, `so_gct_fix_remix_stages`). SD Remix has two
    pages: Alpha is `MnSlMap.usd`, which Slippi patches; Omega, the one it starts with, is `MnSlMop.usd`,
    which Slippi does not know and serves as it is on the disc. Slippi's code for this screen animates two
@@ -173,3 +175,7 @@ Omega version in full.
 **On SlippWii 1.8.6:** the PC tests, with its new boot code (`0x801A4DA0`), too, and played on a
 Wii (2026-12-27, `1.8.6+sdremix.12`): the player's word that it works, without a log, so without numbers.
 Not measured against `main`: slow frames, rollbacks and the input delay (docs/TESTING.md).
+
+**On SlippWii 1.9.0:** the PC tests again. Its two new places in the game (`0x803455DC`, and `0x803A5B24` in Slippi's codes, for
+Ranked's stage strikes) are not among SD Remix's changes or these codes'. With every option on, the codeset is 70928 bytes. Not
+yet played on a Wii.

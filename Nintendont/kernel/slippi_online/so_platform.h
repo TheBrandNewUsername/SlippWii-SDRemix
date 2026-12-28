@@ -9,6 +9,7 @@
 #define SO_PLATFORM_H
 
 #include "global.h"
+#include "so_replay_reader.h"
 
 /* ---- time ---------------------------------------------------------------- */
 
@@ -128,6 +129,10 @@ extern volatile u32 so_step_pause_us;
 void so_capture_main_thread(void);
 int so_set_main_thread_priority(int priority);
 #define SO_MAIN_THREAD_PRIORITY 0x50
+/* The calling thread's priority; returns the IOS result. CPU work at 0x30 starves IOS's SD driver
+ * (game disc reads held 0.6-1.4 s, job I4); at 0x20 the card is free (job I5, 2026-12-13). */
+int so_set_my_priority(int priority);
+#define SO_CPU_WORK_PRIORITY 0x20
 
 /* ---- files --------------------------------------------------------------- */
 
@@ -158,7 +163,9 @@ int so_diag_log_setting(void);
 int so_quick_chat_setting(void);
 /* The disc is SD Remix's Slippi build (docs/SD_REMIX.md): the loader's word, 0 for Melee itself. */
 int so_sd_remix(void);
-/* ... with one of its own codes on ("Stage Expansion" and the two after it): the codeset gets them (so_files.c). */
+/* The "Turn Green" setting is on. */
+int so_turn_green(void);
+/* SD Remix with one of its own codes on ("Stage Expansion" and the two after it): the codeset gets them (so_files.c). */
 int so_remix_codes(void);
 /* Reads up to `size` bytes of a file into `out` through `bounce` (32-byte
  * aligned, `bounce_size` bytes), a piece at a time: for destinations the SD
@@ -215,6 +222,18 @@ u32 so_optional_codes(u8 *out, u32 room);
  * and exit steps), past the ARM's cache; off the Wii, plain memory. */
 u32 so_ppc_word(u32 addr);
 void so_set_ppc_word(u32 addr, u32 value);
+/* `hook` sees every replay write that starts a game (SlippiMemory.c SlippiMemoryOnStart: its 0x35
+ * and 0x36, on the writer's thread); off the Wii, never called. */
+void so_replay_on_start(void (*hook)(const u8 *buf, u32 len));
+/* Ranked's view of that ring (so_replay_reader.h; SlippiMemory.c SlippiMemoryView), the producer's
+ * latch of game starts armed from now on. */
+void so_replay_view(SoRing *ring, SoRrStarts *starts, u32 guard);
+/* Ranked's replay pool, lent by the disc cache's top (so_iso_cache.h; ISO.c ISOCacheLend) under the
+ * filesystem lock, outside play: 0 with *mem and *size, or < 0 (none: Ranked refused). One "ranked:" line
+ * either way (the region, the cache's bounds). Lent already: the same region. */
+int so_ranked_pool_lend(u8 **mem, u32 *size);
+/* Given back to the cache (the replay drain and uploads stopped first). */
+void so_ranked_pool_return(void);
 /* A block the PowerPC wrote, to be read; a block for it to read */
 void so_ppc_will_read(u32 addr, u32 len);
 void so_ppc_set_block(u32 addr, const void *data, u32 len);

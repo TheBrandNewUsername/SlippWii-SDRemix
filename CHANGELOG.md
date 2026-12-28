@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0+sdremix.14 (this fork, from 1.9.0)
+
+- **Everything of SlippWii 1.9.0**, Ranked included, for Melee. This fork's additions are as they were.
+- **SD Remix is still Direct only.** Ranked is hidden for it with the other modes, and refused. Its disc image does not go through the new
+  one-time check, which is of Melee's image, and leaves what is remembered of that alone.
+- **Ranked needs Turn Green off.** A search with it on says so: it is a training aid, and not one of the codes Slippi has as options. The other
+  settings change only what one's own console draws or plays, and stay on.
+
 ## 1.8.6+sdremix.13 (this fork, from 1.8.6)
 
 - **Warm Screen**: Off, Mild or Strong, on the *Nintendont Settings* page. A warmer picture for late nights, in SlippWii's menus and in
@@ -22,6 +30,20 @@
   option can still change it, until the next start. It was always stereo.
 - **Night Mode**, on the *Nintendont Settings* page: SlippWii's own menus with a black background and light text. The first screens of a
   start are dark in either look: the settings are on the SD card, which cannot be read yet.
+
+## 1.9.0
+
+- **Ranked.** *Online Play* now has Ranked. It plays sets as Slippi Dolphin does, stage strikes
+  included, with your own Slippi account, and your results and rank count on Slippi. Slippi decides
+  who can play: a Slippi subscription, or a Ranked Day.
+- **A one-time check of your Melee image.** The first time you start Melee, SlippWii reads the whole
+  image once, as Slippi Launcher does (a few minutes, with a progress bar). Ranked needs it. **B**
+  skips it until next time; the other modes work without it.
+- **Bad connections end a Ranked match**, by the same rule as Slippi Dolphin, so a poor connection
+  doesn't decide it.
+- **Fixed a fault that could, rarely, crash or desync a game** during a rollback.
+- **SlippWii says what it is.** Slippi's servers can now see that you play on SlippWii, and its
+  version.
 
 ## 1.8.6
 

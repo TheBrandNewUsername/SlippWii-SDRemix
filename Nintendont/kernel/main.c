@@ -33,7 +33,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "EXI.h"
 #include "GCNCard.h"
 #include "debug.h"
-#include "GCAM.h"
 #include "TRI.h"
 #include "Patch.h"
 
@@ -420,7 +419,7 @@ int _main( int argc, char *argv[] )
 	// (first, the word that sends the game back to the Homebrew Channel, so_diag.h:
 	// this memory outlives a restart, and the last session may have ended by it)
 	write32(SO_TEST_EXIT_WORD, 0);
-	write32(SO_MENU_HIDDEN, so_sd_remix() ? SO_MENU_HIDDEN_REMIX : 0);
+	write32(SO_MENU_SHOWN, so_sd_remix() ? SO_MENU_SHOWN_REMIX : SO_MENU_SHOWN_ALL);
 	sync_after_write((void*)SO_TEST_EXIT_WORD, 16);
 	if (UseNetwork == 1)
 		so_client_init();
@@ -603,7 +602,6 @@ int _main( int argc, char *argv[] )
 
 		SlippiOnlineReplayData();
 		EXIUpdateRegistersNEW();
-		GCAMUpdateRegisters();
 		BTUpdateRegisters();
 		HIDUpdateRegisters(0);
 

@@ -11,6 +11,9 @@
 #include "Config.h"
 #include "syscalls.h"
 #include "string.h"
+#include "so_disc.h"
+#include "SlippiMemory.h"
+#include "so_prefetch.h"
 
 extern u8 wifi_mac_address[6];
 
@@ -52,6 +55,44 @@ u64 so_time_us(void)
 u32 so_time_ms(void)
 {
 	return (u32)(so_time_us() / 1000);
+}
+
+void so_replay_on_start(void (*hook)(const u8 *buf, u32 len))
+{
+	SlippiMemoryOnStart(hook);
+}
+
+void so_replay_view(SoRing *ring, SoRrStarts *starts, u32 guard)
+{
+	SlippiMemoryView(ring, starts, guard);
+}
+
+int so_ranked_pool_lend(u8 **mem, u32 *size)
+{
+	u32 base = 0, n = 0, start, whole;
+	int res;
+	so_fs_lock();	/* (no disc read between its ISORead and its copy out: DI.c) */
+	res = ISOCacheLend(&base, &n, &start, &whole);
+	so_fs_unlock();
+	if (res < 0) {
+		so_log("ranked: the disc cache lends no replay pool (%d; the cache %08x, %u KB)", res, (unsigned)start,
+			(unsigned)(whole >> 10));
+		return res;
+	}
+	so_log("ranked: the replay pool %08x-%08x (%u KB), lent by the disc cache (%08x, %u KB; %u KB kept)",
+		(unsigned)base, (unsigned)(base + n), (unsigned)(n >> 10), (unsigned)start, (unsigned)(whole >> 10),
+		(unsigned)((base - start) >> 10));
+	*mem = (u8 *)base;
+	*size = n;
+	return 0;
+}
+
+void so_ranked_pool_return(void)
+{
+	so_fs_lock();
+	ISOCacheReturn();
+	so_fs_unlock();
+	so_log("ranked: the replay pool given back to the disc cache");
 }
 
 u32 so_ppc_word(u32 addr)
@@ -522,6 +563,11 @@ int so_sd_remix(void)
 	return ConfigGetConfig(NIN_CFG_SW_SDREMIX) != 0;
 }
 
+int so_turn_green(void)
+{
+	return (ncfg->SwFlags & NIN_SWF_TURN_GREEN) != 0;
+}
+
 int so_remix_codes(void)
 {
 	return so_sd_remix() && (ncfg->SwFlags & NIN_SWF_REMIX_CODES) != 0;
@@ -711,6 +757,11 @@ int so_set_main_thread_priority(int priority)
 	return main_thread < 0 ? -1 : thread_set_priority(main_thread, priority);
 }
 
+int so_set_my_priority(int priority)
+{
+	return thread_set_priority(thread_get_id(), priority);
+}
+
 void *so_platform_file_cache(u32 *size)
 {
 	/* ISO.c's cache ends at 0x12B70000 when no memory card is emulated
@@ -778,4 +829,16 @@ int so_drive_runs_line(int n, const char *what)
 	}
 	so_log("%s", line);
 	return 1;
+}
+
+/* ---- the disc check (so_disc.c) -------------------------------------------------- */
+
+void so_platform_disc_handoff(u8 block[DISC_HANDOFF_SIZE], SoDiscBoot *boot)
+{
+	sync_before_read((void *)DISC_HANDOFF_ARM, DISC_HANDOFF_SIZE);
+	memcpy(block, (const void *)DISC_HANDOFF_ARM, DISC_HANDOFF_SIZE);
+	memset(boot, 0, sizeof(*boot));
+	boot->game_path = ConfigGetGamePath();
+	boot->use_usb = ConfigGetUseUSB();
+	boot->iso_open = ISOFileIdentity(&boot->iso_size, &boot->iso_cluster);
 }

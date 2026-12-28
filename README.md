@@ -1,7 +1,7 @@
 # SlippWii + SD Remix (an unofficial fork)
 
 > [!NOTE]
-> **This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii).** It is SlippWii 1.8.6 with some additions by
+> **This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii).** It is SlippWii 1.9.0 with some additions by
 > TheBrandNewUsername, written with an AI agent (Claude). 2gifts does not maintain it.
 >
 > **What it adds**
@@ -11,7 +11,7 @@
 > - For SD Remix, UnclePunch's Gecko codes as settings: **Stage Expansion** (it changes the game, so both players need it, or
 >   neither), **HUD Transparency** and **Smaller Ready, GO!**
 > - For both games: **mono** sound, **PAL Stock Icons** and **Turn Green** (UnclePunch's too), and **n0ne spike**, the bat's sound for
->   the body hit of Captain Falcon's down air. Your opponent does not need them.
+>   the body hit of Captain Falcon's down air. Your opponent does not need them. (Ranked can only be played with Turn Green off.)
 > - **Night Mode**: the menus with a black background and light text. **Warm Screen**: less blue in the menus and the game, for late nights.
 >
 > **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases). Install the normal SlippWii first, as
@@ -45,10 +45,9 @@ with and help improve the project.
 | | |
 |---|---|
 | **Rollback netcode** | Yes, the way Slippi Dolphin does it. |
-| **Direct**, **Unranked** | Work. |
+| **Ranked**, **Unranked**, **Direct** | Work. Ranked plays and reports your sets to Slippi as Slippi Dolphin does, with your own Slippi account; whether your account can play Ranked is up to Slippi. |
 | **Teams**, **Party** | Work, with four players as on Slippi Dolphin. The Wii can't use rollback with four players, so in these modes your own inputs have extra delay, more on slower connections. Your opponents aren't affected. |
 | **SD Remix** | Direct, against a friend with the same "Slippi Rollback" build of the mod. See [`docs/SD_REMIX.md`](docs/SD_REMIX.md). |
-| **Ranked** | **Not available.** Ranked is Slippi's protected competitive mode, so SlippWii leaves it out. |
 | Input delay | Set on the Wii, with the **Delay Frames** − / + buttons on the online character select screen. |
 | Rumble, ping display | Switches on the online character select screen. The ping shows in the top left corner during a game, as on Slippi Dolphin. |
 | Quick chat, connect code history | Work as on Slippi Dolphin. |
@@ -170,8 +169,8 @@ post your SD card's files online.
 
 1. Put the SD card in the Wii and connect the LAN adapter.
 2. Open the Homebrew Channel and start **SlippWii**.
-3. Pick Melee. In Melee, go to **Online Play** and pick **Direct**, **Unranked**, **Teams** or
-   **Party**, as on Slippi Dolphin.
+3. Pick Melee. In Melee, go to **Online Play** and pick **Ranked**, **Unranked**, **Direct**,
+   **Teams** or **Party**, as on Slippi Dolphin.
 4. On the character select screen, point the hand at **−** or **+** under *Delay Frames* and press
    **A** to change your input delay (see *How it plays* above). You can change it while connected
    to your opponent: it applies from the next game. The **On**/**Off** switches under *Rumble* and
@@ -253,6 +252,10 @@ SlippWii checks everything before Melee starts and explains any problem on the T
 - **"Online needs a wired LAN adapter (no Wi-Fi)":** the connection the Wii is set to use is a
   wireless one. In *Wii Settings > Internet > Connection Settings*, pick the wired connection (or
   set one up) and choose *Use this connection*.
+- **"Not currently Ranked Day, Slippi subscription required":** that is Slippi's answer for your
+  account. Ranked needs a [Slippi](https://slippi.gg) subscription, except on Ranked Days.
+- **Ranked asks for the disc check:** let SlippWii finish *Checking your Melee disc image* when Melee
+  starts (once, a few minutes). If you skipped it with **B**, it runs again at the next start.
 - **The online modes are locked, and only "Update" can be picked:** Slippi has released a new
   version, and SlippWii has to be updated to play with it: use **Check for Updates** (see
   *Updating*). If it says there is nothing newer, the matching SlippWii is not out yet.

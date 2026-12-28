@@ -116,6 +116,7 @@ def header(title, game_id=b'GALE01', revision=2):
     h = bytearray(0x440)
     h[:6] = game_id
     h[7] = revision
+    h[0x1C:0x20] = bytes.fromhex('C2339F3D')  # (a GameCube disc's word)
     h[0x20:0x20 + len(title)] = title
     return h
 
@@ -206,7 +207,7 @@ def main():
         subprocess.run([*args.cc.split(), '-Wall', '-Werror', '-O1', '-fsanitize=address,undefined',
                         '-fno-sanitize-recover=undefined', '-I', str(host / 'include'), '-I', str(host),
                         '-I', str(LOADER / 'include'), '-I', str(LOADER / 'source'), str(host / 'loader_stubs.c'),
-                        *(str(LOADER / 'source' / f) for f in ('slippwii.c', 'accounts.c', 'storage.c', 'vcdiff.c', 'hsd_links.c')),
+                        *(str(LOADER / 'source' / f) for f in ('slippwii.c', 'accounts.c', 'storage.c', 'vcdiff.c', 'hsd_links.c', 'disc_check.c', 'md5.c', 'sha1.c')),
                         '-o', str(exe)], check=True)
 
         def card(name):
@@ -218,7 +219,8 @@ def main():
             return root
 
         def run(game, sd, usb=None, dev='sd', answers='', codes=0):
-            env = dict(os.environ, SW_SD=str(sd), SW_GAME_DEV=dev, SW_ANSWERS=answers, ASAN_OPTIONS='detect_leaks=0')
+            # (SW_TEST: the check of Melee's disc image runs unattended; SD Remix's is not to run at all)
+            env = dict(os.environ, SW_SD=str(sd), SW_GAME_DEV=dev, SW_ANSWERS=answers, SW_TEST='1', ASAN_OPTIONS='detect_leaks=0')
             if usb:
                 env['SW_USB'] = str(usb)
             if codes:
@@ -251,6 +253,8 @@ def main():
             code, out = run('/games/sdr.iso', sd)
             expect(code == 0 and READY_TEXT in out and 'network=1' in out, 'online was not made ready', out)
             expect('sdremix=1' in out, 'the kernel is not told', out)
+            expect('Checking your Melee disc image' not in out and 'Unknown ISO' not in out and
+                   not (sd / 'slippwii/disc-check.txt').exists(), "SD Remix's image was checked as Melee's", out)
             check(sd)
             expect({p.name: p.read_bytes() for p in (sd / 'slippwii/files').iterdir()} == before, "Melee's own folder was touched")
             expect(not (sd / 'slippwii/ready.txt').exists(), "Melee's files were marked ready")
@@ -325,6 +329,10 @@ def main():
                    'a changed disc that says it is Melee was taken', out)
             expect('sdremix=0' in out, 'the kernel is told SD Remix', out)
             expect(not (sd / 'slippwii/files-sdremix').exists(), "SD Remix's folder was made for it")
+            record = (sd / 'slippwii/disc-check.txt').read_bytes()
+            make_image(files, REMIX_TITLE, sd / 'games/sdr.iso')
+            run('/games/sdr.iso', sd)
+            expect((sd / 'slippwii/disc-check.txt').read_bytes() == record, "SD Remix's start changed what is kept of Melee's image")
         case('the same files under Melee\'s own title: refused, as before', changed_menus_as_melee)
 
         def shipped_damaged():
