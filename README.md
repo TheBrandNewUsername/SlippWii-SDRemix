@@ -1,7 +1,7 @@
 # SlippWii + SD Remix (an unofficial fork)
 
 > [!NOTE]
-> **This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii).** It is SlippWii 1.9.0 with some additions by
+> **This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii).** It is SlippWii 1.9.1 with some additions by
 > TheBrandNewUsername, written with an AI agent (Claude). 2gifts does not maintain it.
 >
 > **What it adds**

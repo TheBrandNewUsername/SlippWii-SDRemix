@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1+sdremix.16 (this fork, from 1.9.1)
+
+- **Everything of SlippWii 1.9.1**: the two Ranked crashes between games, and the fault in how files reach Melee online, which SD Remix's
+  Direct games had too. This fork's additions are as they were.
+
 ## 1.9.0+sdremix.15 (this fork, from 1.9.0)
 
 - **Warm Screen is milder.** Both levels change the picture 15% less.
@@ -34,6 +39,13 @@
   option can still change it, until the next start. It was always stereo.
 - **Night Mode**, on the *Nintendont Settings* page: SlippWii's own menus with a black background and light text. The first screens of a
   start are dark in either look: the settings are on the SD card, which cannot be read yet.
+## 1.9.1
+
+- **Fixed two Ranked crashes between games.** After a game, the stage screen for the next one could
+  crash Melee and end the set, depending on the characters and stage of the game before. It could
+  happen before any game after the first.
+- **Fixed a fault in how files and data reach Melee online.** Rarely, a few bytes of the game before
+  could end up in a file that had just loaded.
 
 ## 1.9.0
 

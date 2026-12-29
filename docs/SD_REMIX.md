@@ -179,3 +179,6 @@ Not measured against `main`: slow frames, rollbacks and the input delay (docs/TE
 **On SlippWii 1.9.0:** the PC tests again. Its two new places in the game (`0x803455DC`, and `0x803A5B24` in Slippi's codes, for
 Ranked's stage strikes) are not among SD Remix's changes or these codes'. With every option on, the codeset is 70928 bytes. Not
 yet played on a Wii.
+
+**On SlippWii 1.9.1:** the PC tests again. Its new place in the game (`0x80016C44`, in Slippi's codes, for Ranked's rank icons) is
+not among SD Remix's changes or these codes' either. With every option on, the codeset is 71080 bytes.
