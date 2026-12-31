@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "update.h"
 #include "accounts.h"
 #include "storage.h"
+#include "reports.h"
 #include "titles.h"
 #include "dip.h"
 #include <stdio.h>
@@ -190,6 +191,33 @@ static const char *desc_auto_update[] = {
 static const char *const AutoUpdateStrings[NIN_AUTO_UPDATE_LAST] = {
 	"Off", "Each Start", "Daily", "Weekly", "Monthly",
 };
+static char desc_reports_code[32];	// (reports.c: this card's code, filled when shown)
+static const char *desc_reports[] = {
+	"After a crash, a freeze or a",
+	"desync, SlippWii has a report",
+	"of it for the developer.",
+	"",
+	"Ask: asks at the next start.",
+	"Always: sends it then.",
+	"Off: never.",
+	"",
+	"Never your key or your name.",
+	desc_reports_code,
+	NULL
+};
+static const char *desc_send_logs[] = {
+	"Press A: sends the newest logs",
+	"on the card to the developer,",
+	"for a problem SlippWii did not",
+	"notice.",
+	"",
+	"Tell them your report code, so",
+	"they find yours.",
+	"",
+	desc_reports_code,
+	NULL
+};
+static const char *const ReportsStrings[NIN_REPORTS_LAST] = { "Ask", "Always", "Off" };
 static const char *desc_update[] = {
 	"Press A: looks on GitHub for a",
 	"newer SlippWii and installs it",
@@ -470,6 +498,8 @@ inline u32 SettingY(u32 row) { return 127 + 15 * row; }
 static u32 NintendontY(u32 row)
 {
 	u32 blank = 0;
+	if (row > NIN_SETTINGS_SEND_LOGS && !SLIPPWII_REPORTS)
+		blank += 2;
 	if (row > NIN_SETTINGS_VIDEOMODE && !(ncfg->VideoMode & NIN_VID_FORCE))
 		blank += 1;
 	if (row > NIN_SETTINGS_MEMCARDMULTI && !(ncfg->Config & NIN_CFG_MEMCARDEMU))
@@ -1179,7 +1209,7 @@ static const char *const *GetMeleeDescription(int posX)
 	return item->description;
 }
 
-/* Where the settings cursor is drawn: the Slippi page has its gap (SlippiY). */
+/* Where the settings cursor is drawn: each page has its own (SlippiY, NintendontY). */
 static u32 CursorY(const MenuCtx *ctx)
 {
 	return ctx->pages.selected == PAGE_SLIPPI_SETTINGS ? SlippiY(ctx->settings.posX) : NintendontY(ctx->settings.posX);
@@ -1229,6 +1259,10 @@ static const char *const *GetSettingsDescription(const MenuCtx *ctx)
 			return desc_auto_boot;
 		case NIN_SETTINGS_AUTO_UPDATE:
 			return desc_auto_update;
+		case NIN_SETTINGS_REPORTS:
+		case NIN_SETTINGS_SEND_LOGS:
+			snprintf(desc_reports_code, sizeof(desc_reports_code), "Your report code: %s", Reports_Code());
+			return ctx->settings.posX == NIN_SETTINGS_REPORTS ? desc_reports : desc_send_logs;
 		default: 
 			return NULL;
 		}
@@ -1284,6 +1318,8 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 			else if (ctx->settings.posX == NIN_CFG_BIT_REMLIMIT)
 				ctx->settings.posX = NIN_CFG_BIT_REMLIMIT + 1;
 			// Some items are hidden if certain values aren't set.
+			if (!SLIPPWII_REPORTS && ctx->settings.posX == NIN_SETTINGS_REPORTS)
+				ctx->settings.posX = NIN_SETTINGS_SEND_LOGS + 1;
 			if (((ncfg->VideoMode & NIN_VID_FORCE) == 0) &&
 			    (ctx->settings.posX == NIN_SETTINGS_VIDEOMODE))
 			{
@@ -1337,6 +1373,8 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				ctx->settings.posX = NIN_CFG_BIT_REMLIMIT - 1;
 
 			// Some items are hidden if certain values aren't set.
+			if (!SLIPPWII_REPORTS && ctx->settings.posX == NIN_SETTINGS_SEND_LOGS)
+				ctx->settings.posX = NIN_SETTINGS_REPORTS - 1;
 			if ((!(ncfg->Config & NIN_CFG_MEMCARDEMU)) && (ctx->settings.posX == NIN_SETTINGS_MEMCARDMULTI))
 				ctx->settings.posX--;
 			if ((!(ncfg->Config & NIN_CFG_MEMCARDEMU)) && (ctx->settings.posX == NIN_SETTINGS_MEMCARDBLOCKS))
@@ -1460,6 +1498,18 @@ static void Menu_Settings_InputHandler(MenuCtx *ctx)
 				ncfg->Config = (ncfg->Config & ~NIN_CFG_SW_AUTO_UPDATE_MASK) | (every << NIN_CFG_BIT_SW_AUTO_UPDATE);
 				break;
 			}
+			case NIN_SETTINGS_REPORTS:
+			{
+				// Ask, Always, Off, and Ask again
+				u32 how = ((ncfg->Config & NIN_CFG_SW_REPORTS_MASK) >> NIN_CFG_BIT_SW_REPORTS) + 1;
+				if (how >= NIN_REPORTS_LAST)
+					how = NIN_REPORTS_ASK;
+				ncfg->Config = (ncfg->Config & ~NIN_CFG_SW_REPORTS_MASK) | (how << NIN_CFG_BIT_SW_REPORTS);
+				break;
+			}
+			case NIN_SETTINGS_SEND_LOGS:
+				Reports_SendNow();
+				break;
 			case NIN_SETTINGS_LANGUAGE:
 				ncfg->Language++;
 				if (ncfg->Language > NIN_LAN_DUTCH)
@@ -1682,6 +1732,17 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
 				"%-18s:%-10s", OptionStrings[ListLoopIndex],
 				AutoUpdateStrings[every < NIN_AUTO_UPDATE_LAST ? every : NIN_AUTO_UPDATE_OFF]);
 		ListLoopIndex++;
+
+		// Problem reports (reports.c): what a start does with a new one, and sending the logs now
+		if (SLIPPWII_REPORTS)
+		{
+			u32 how = (ncfg->Config & NIN_CFG_SW_REPORTS_MASK) >> NIN_CFG_BIT_SW_REPORTS;
+			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex),
+				"%-18s:%-6s", OptionStrings[ListLoopIndex], ReportsStrings[how < NIN_REPORTS_LAST ? how : NIN_REPORTS_ASK]);
+			PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, NintendontY(ListLoopIndex + 1),
+				"%-18s", OptionStrings[ListLoopIndex + 1]);
+		}
+		ListLoopIndex += 2;
 
 		// Language setting.
 		u32 LanIndex = ncfg->Language;
@@ -2012,8 +2073,10 @@ static int Menu_GameSelection(void)
 	{
 		// tests: straight to the Slippi Settings page (the first of the pages), the cursor on the row asked for
 		ctx.menuMode = 1;
-		ctx.pages.selected = ctx.pages.pages[0].ID;
-		ctx.settings.posX = SlippWiiMenuTest - 1;
+		// (a row from 100 on: the Nintendont Settings page's)
+		ctx.pages.index = SlippWiiMenuTest > 100;
+		ctx.pages.selected = ctx.pages.pages[ctx.pages.index].ID;
+		ctx.settings.posX = (SlippWiiMenuTest - 1) % 100;
 	}
 	if (SlippWii_UpdateTest())
 		ExitToLoader(0);	// tests, a test build only (update.h): the updater ran by itself
@@ -2315,8 +2378,7 @@ void PrintBuildInfo(void)
 		snprintf(rev, sizeof(rev), "%.*s", g ? 7 : (int)strcspn(NIN_GIT_VERSION, "-"), g ? g + 2 : NIN_GIT_VERSION);
 	}
 	PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*0,
-		"[SlippWii %s][IOS%u v%u]", SLIPPWII_VERSION,
-		*(vu16*)0x80003140, *(vu16*)0x80003142);
+		"[SlippWii %s][IOS%u]", SLIPPWII_VERSION_SHOWN, *(vu16*)0x80003140);
 
 	// The build, or, when the drive Slippi writes to is nearly full, that (storage.c): replays, codes
 	// and the account stop being saved on a full one, and nothing else would say so

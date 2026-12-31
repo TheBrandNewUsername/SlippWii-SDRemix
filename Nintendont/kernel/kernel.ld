@@ -71,16 +71,18 @@ MEMORY {
 	/* SlippWii: the megabyte the loader keeps for the kernel ends at 0x13000000, and its last
 	 * 64 KB lay unused (but for kernelboot's stub at 0x12FFFE00 and the words after it). The data
 	 * and the stacks now sit 64 KB higher and the code region has that much more: the TLS client
-	 * of Slippi's matchmaking (so_tls.c, BearSSL) needs about 50 KB. */
-	code		: ORIGIN = 0x12F00000,	LENGTH = 0x70000
-	data		: ORIGIN = 0x12F70000,	LENGTH = 0x80000
+	 * of Slippi's matchmaking (so_tls.c, BearSSL) needs about 50 KB. Another 40 KB went from the data
+	 * to the code for Ranked and the netcode together: the Bluetooth stack's packet buffers
+	 * (lwbt/btopt.h, PBUF_POOL_NUM) had 68 KB more than four pads can use. */
+	code		: ORIGIN = 0x12F00000,	LENGTH = 0x7A000
+	data		: ORIGIN = 0x12F7A000,	LENGTH = 0x76000
 	stack		: ORIGIN = 0x12FF0000,	LENGTH = 0xF000
 }
 
 PHDRS
 {
 	code  PT_LOAD AT ( 0x12F00000 );
-	data  PT_LOAD AT ( 0x12F70000 );
+	data  PT_LOAD AT ( 0x12F7A000 );
 	stack PT_LOAD AT ( 0x12FF0000 );
 }
 
@@ -103,6 +105,7 @@ SECTIONS
 		/* Slippi Online's boot codes (gecko/g_online_boot.h, read-only):
 		 * here, where there is room, not in the full data region */
 		*(.rodata.g_online_boot)
+		*(.rodata.g_online_extra)
 		*(.rodata.g_opt_palstocks)
 		*(.rodata.g_opt_turngreen)
 		/* and the TLS client's tables (read-only too; the matchmaking service's, so_mm_ws.o's 2.4 KB, went back
@@ -121,7 +124,7 @@ SECTIONS
 		. = ALIGN(4);
 	} >code :code
 
-	.rodata (0x12F70000) : AT( 0x12F70000 )
+	.rodata (0x12F7A000) : AT( 0x12F7A000 )
 	{
 		*(.rodata)
 		*all.rodata*(*)
@@ -131,7 +134,7 @@ SECTIONS
 		. = ALIGN(4);
 	} >data :data
 
-	.data (0x12F70000 + SIZEOF(.rodata)) : AT( 0x12F70000 + SIZEOF(.rodata) )
+	.data (0x12F7A000 + SIZEOF(.rodata)) : AT( 0x12F7A000 + SIZEOF(.rodata) )
 	{
 		*(.data)
 		*(.data.*)
@@ -139,7 +142,7 @@ SECTIONS
 		. = ALIGN(4);
 	} >data :data
 
-	.bss (0x12F70000 + SIZEOF(.rodata) + SIZEOF(.data)) : AT( 0x12F70000 + SIZEOF(.rodata) + SIZEOF(.data) )
+	.bss (0x12F7A000 + SIZEOF(.rodata) + SIZEOF(.data)) : AT( 0x12F7A000 + SIZEOF(.rodata) + SIZEOF(.data) )
 	{
 		__bss_start = . ;
 		*(.dynbss)

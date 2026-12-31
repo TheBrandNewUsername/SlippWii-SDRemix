@@ -100,6 +100,7 @@ extern u32 drcAddressAligned;
 #include "gecko/g_core.h"	// Core Slippi codeset
 #include "gecko/g_core_porta.h"
 #include "gecko/g_online_boot.h"	// Slippi bootloader (online codeset over EXI)
+#include "gecko/g_online_extra.h"	// SlippWii's codes for the online codeset (SlippWiiOnlineCodes)
 #include "slippi_online/so_client.h"
 #include "slippi_online/so_platform.h"
 #include "gecko/g_crash_output.h"
@@ -128,6 +129,15 @@ static u32 so_codes_at, so_codes_base_word;
  * need not agree on them. An online boot has them in its codeset (slippi_online/so_files.c), which
  * every mode of that boot runs, the offline ones too; a boot without the online codeset (no account,
  * or Slippi on port A) has them after its other codes, below. */
+/* SlippWii's own codes that matter only where the online codeset runs: the delay buttons, the ping
+ * display, the text fix, and in tests the autoplay (tools/build_online_boot.py, OUT_EXTRA). The kernel
+ * adds them to that codeset as it serves it, after the optional codes (slippi_online/so_files.c). */
+const u8 *SlippWiiOnlineCodes(u32 *len)
+{
+	*len = g_online_extra_size;
+	return g_online_extra;
+}
+
 u32 SlippWiiOptionalCodes(u8 *out, u32 room, int screen)
 {
 	/* (`bit` is Config's; the last ones have none: they are switched by SwFlags, NIN_SWF_*) */
@@ -198,6 +208,35 @@ static void PatchRemixMenu(void)
 		return;
 	write32(REMIX_MENU_HOOK, REMIX_MENU_INSN);
 	so_log("patch: SD Remix's own online menu (at %08x) left out: Slippi's stands", (unsigned)(to | 0x80000000));
+}
+
+/* SD Remix's moves have speeds of their own: at each step of a fighter's action (0x80073338, ftAction's end) its
+ * program looks the character, the frame and the action up in a table, and plays the animation faster or slower.
+ * It finds the fighter's data 0x60 bytes after the fighter's object, where the game's heap puts it. Slippi's own
+ * L-cancel flash did the same (tools/ppc/lcancel_color.s), and it no longer holds: in an online game the rollback
+ * engine keeps the game's small objects together (tools/rollback/group_objects.s). The three numbers would then be
+ * another object's, the moves' speeds not the opponent's, and every game out of step from its first frames. r30 is
+ * the data's own address there (it has just read the frame through it), so the three are read through that: the same
+ * numbers from the same place. Only what is known is changed. */
+#define REMIX_SPEED_HOOK 0x00073338
+static void PatchRemixSpeeds(void)
+{
+	u32 word = read32(REMIX_SPEED_HOOK), at = (word & 0x03FFFFFC) + REMIX_SPEED_HOOK, i;
+	if (word & 0x02000000)
+		at -= 0x04000000;
+	if ((word & 0xFC000003) == 0x48000000 && at >= 0x3100 && at < 0x004DEB00 &&
+	    read32(at) == 0x7F63DB78 && read32(at + 4) == 0x8BE3006C) {	/* mr r3, r27; lbz r31, 0x6C(r3): the player */
+		for (i = at + 8; i < at + 0x80; i += 4) {
+			if (read32(i) != 0x80C30070 || read32(i + 4) != 0x80E30074)	/* lwz r6, 0x70(r3); lwz r7, 0x74(r3): the action */
+				continue;
+			write32(at + 4, 0x8BFE000C);	/* lbz r31, 0x0C(r30) */
+			write32(i, 0x80DE0010);		/* lwz r6, 0x10(r30) */
+			write32(i + 4, 0x80FE0014);	/* lwz r7, 0x14(r30) */
+			so_log("patch: SD Remix's move speeds (at %08x) read the fighter by its address", (unsigned)(at | 0x80000000));
+			return;
+		}
+	}
+	so_log("patch: SD Remix's move speeds are not the ones known: online games will go out of step");
 }
 
 void so_patch_check_codes(void)
@@ -2901,7 +2940,10 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
 			write32(0x0022D638, 0x38000002);
 			dbgprintf("Patch:Redirect Melee tournament mode to VS mode\r\n");
 			if (onlineGame && so_sd_remix())
+			{
 				PatchRemixMenu();
+				PatchRemixSpeeds();
+			}
 			gct_cursor = CODELIST_TOURNAMENT_BASE;
 			max_gct_size  = CODELIST_TOURNAMENT_END - CODELIST_TOURNAMENT_BASE;
 		}

@@ -4,7 +4,7 @@
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
 Slippi Dolphin. It is the one modded disc SlippWii takes.
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4 and 1.8.6 (see *What was tested*); this one, from 1.9.0, not yet.
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4, 1.8.6 and 1.9.1 (see *What was tested*); this one, from 1.10.0-beta.3, not yet.
 
 ## For players
 
@@ -49,8 +49,16 @@ kernel (`NIN_CFG_SW_SDREMIX`). With any other disc none of this runs.
    glance, but Slippi's patches copy bytes from anywhere in the file, pictures included, and on this page
    eight of the pointers it makes are bytes of other pictures.
 
+5. **Its moves' speeds** (`kernel/Patch.c`, `PatchRemixSpeeds`; since SlippWii 1.10). SD Remix plays many moves faster or slower than
+   Melee: at each step of an action its program (`0x8000399C`, from `0x80073338`) looks the character, the frame and the action up
+   in a table of 145 entries. It takes the player and the action from `0x60` bytes after the fighter's object, because the game's
+   heap puts the fighter's data right behind it. SlippWii 1.10's rollback engine keeps the game's small objects together in an
+   online match (`tools/rollback/group_objects.s`), so there it is other data, and the Wii's moves would have other speeds than the
+   opponent's: a desync in the first seconds of every game. Three instructions now read the same three numbers through the
+   data's own address, which that code has in `r30`. Slippi's own L-cancel flash had the same fault (`tools/ppc/lcancel_color.s`).
+
 Nothing the two games compute is changed: 1 and 3 are menus and pictures, 2 is one instruction of the
-main menu's set-up, and 4 is what is drawn while a stage is picked.
+main menu's set-up, 4 is what is drawn while a stage is picked, and 5 reads what the opponent's game reads.
 
 ## Stage Expansion
 
@@ -75,9 +83,9 @@ author placed everything. The fix makes that the only answer: `801FFADC` returns
 far the stage moved, gives 0, 0, 0 (six lines, 48 bytes). The opponent needs the same version for this stage, or luck; the
 others are as in the code without it.
 
-- **Room.** Slippi's codes and this one are more than 64 KB, so the kernel's buffer is 72 KB now. The game's
+- **Room.** Slippi's codes and this one are more than 64 KB, so the kernel's buffer is 80 KB now (72 until SlippWii 1.10, whose own online codes are in it too). The game's
   memory starts after them. The rollback engine needs the audio heap to end below `0x8071B000`
-  (`add_audio_excludes`): with a full buffer it ends at `0x806EED20`.
+  (`add_audio_excludes`): with a full buffer it ends at `0x806F0D20`.
 - **Other codes.** None of its 24 places is one that Slippi's codes or SlippWii's change. One is a branch of SD
   Remix's (`0x801FCFE8`, Mushroom Kingdom II): that makes a call only sometimes, this code never.
 - **SD Remix's Omega stages** (`GoXx.dat`) go by the same stage numbers, so it writes into them too. They have
@@ -116,7 +124,7 @@ the codes that are on are one after the other in `/slippwii/codes-sdremix.gct`.
   in that frame.
 - **Smaller "Ready, GO!"** (hook `802F71E0`; `NIN_SWF_SMALL_GO`, `g_small_ready_go.bin`) is as in Dolphin's list.
 
-With all three and every other option on, the codeset is 70288 bytes of the 73728 there is room for. No address is
+With all three and every other option on, the codeset is 81440 bytes of the 81920 there is room for. No address is
 changed by two codes where one is one of these. Slippi has hooks beside the first one (`802F666C`, `802F6694`), and so has
 SlippWii (`802F6698`), not on it.
 
@@ -181,4 +189,12 @@ Ranked's stage strikes) are not among SD Remix's changes or these codes'. With e
 yet played on a Wii.
 
 **On SlippWii 1.9.1:** the PC tests again. Its new place in the game (`0x80016C44`, in Slippi's codes, for Ranked's rank icons) is
-not among SD Remix's changes or these codes' either. With every option on, the codeset is 71080 bytes.
+not among SD Remix's changes or these codes' either. With every option on, the codeset was 71080 bytes. Played on a Wii
+(2026-12-30, `1.9.1+sdremix.16`, a disc with other pictures and the same program): 6 games, 72920 frames' checksums compared, none differed.
+
+**On SlippWii 1.10.0-beta.3:** the PC tests again. The beta's new places in the game (11), and the 139 addresses its code names, are not
+among SD Remix's changes, nor these codes'. All of SD Remix's changed words were gone through for the fault of number 5 above, and these
+codes: it is in that one place. SD Remix's speed code was run 6000 times with characters, frames and actions from its table and others:
+with the fighter's data behind its object, the changed code does what it did, 6000 of 6000; with the data elsewhere, too, where the
+unchanged code was wrong each time a move had a speed of its own (2324). The delay on the stage select screens uses the D-pad, SD Remix's
+pages L and R. Not yet played on a Wii.

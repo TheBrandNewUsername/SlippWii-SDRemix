@@ -289,7 +289,7 @@ int so_mm_build_join(char *out, int size, const SoConfig *config, const SoUser *
 	so_jw_object_end(&w);
 	so_jw_key(&w, "appVersion");
 	if (config->client_name_mode == 2) {
-		char version[sizeof(config->app_version) + 24];
+		char version[sizeof(config->app_version) + 40];
 		so_snprintf(version, sizeof(version), "%s+slippwii." SLIPPWII_VERSION, config->app_version);
 		so_jw_string(&w, version);
 	} else {
