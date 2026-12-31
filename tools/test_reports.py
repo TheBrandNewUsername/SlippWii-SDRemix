@@ -103,6 +103,11 @@ def tests(exe, d, live):
     check('none is new', run('list', index, 12, 1, 9) == [])
     check('all kinds', run('list', index, 0, 0, 9) == ['12 freeze-4.txt', '11 crash-3.txt', '8 hang-8.txt', '6 log-6.txt', '5 desync-5.txt',
                                                       '4 lost-4.txt'], run('list', index, 0, 0, 9))
+    index = file('lost', "1 lost-1.txt lost: the opponent left in the middle of the game, frame 900\n"
+                 "2 lost-2.txt lost: the connection ended after 7012 ms without an opponent's input, frame 900\n"
+                 '3 dropped-3.txt dropped: x\n4 never-started-4.txt never-started: x\n5 connect-5.txt connect: x\n6 disc-6.txt disc: x\n')
+    check('lost connections, not an opponent who quit', run('list', index, 0, 1, 9) ==
+          ['4 never-started-4.txt', '3 dropped-3.txt', '2 lost-2.txt'], run('list', index, 0, 1, 9))
     check('an empty index', run('list', file('e', ''), 0, 1, 9) == [])
     check('newest.txt', run('newest', file('n', 'The newest file in this folder is log-7.txt (number 15).\r\nTo report\r\n')) == ['15 log-7.txt'])
     check('newest.txt, not one', run('newest', file('n', 'The newest file in this folder is a.txt (number 15).')) == ['none'])

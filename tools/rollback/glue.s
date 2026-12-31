@@ -415,7 +415,7 @@ dsi_tramp:
 	lwz	r3, 0x0C(r3)
 	rfi
 
-	.ifdef	RB_TRACE
+	.ifdef	RB_PROF
 # dec_shim (the profiler's, tests): DecrementerExceptionHandler's b to its callback (0x80343E40) while
 # rb_dec looks on: every register is in the context (r4) by then. rb_dec sets the next tick and goes
 # back to the game itself (OSLoadContext), or puts the OS's branch back.
@@ -457,7 +457,7 @@ dsi_tramp_at:
 	mtlr	r0
 	blr
 
-	.ifdef	RB_TRACE
+	.ifdef	RB_PROF
 	.globl	dec_shim_at
 dec_shim_at:
 	mflr	r0

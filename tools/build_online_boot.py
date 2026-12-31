@@ -68,7 +68,7 @@ OUT = ROOT / 'Nintendont/kernel/gecko/g_online_boot.bin'
 # small engine, -Os, not the player's; 2026-12-25: online_menu and xfb_wait moved here too so offline_poll
 # fits beside the engine and the latency probe.)
 OUT_EXTRA = ROOT / 'Nintendont/kernel/gecko/g_online_extra.bin'
-EXTRA_MOST = 0x14000 - 60 * 1024 - 0x600  # so_files.c: MAX_GCT, less a codeset of 60 KB and the optional codes
+EXTRA_MOST = 0x16000 - 60 * 1024 - 0x3000 - 0x900  # so_files.c: MAX_GCT, less a codeset of 60 KB, SD Remix's codes and the optional ones
 CODES_REGION = 0x19AF4C - 0x1910E0  # Patch.c: CODELIST_TOURNAMENT_END, _BASE
 
 GCT_HEADER = bytes.fromhex('00D0C0DE00D0C0DE')
@@ -85,6 +85,9 @@ EXIT_HOOK = 0x8034E968  # __VIRetraceHandler + 4 (lis r3, 0xCC00)
 # which never dies but can be kept waiting (seconds a read, with four players' network traffic and a
 # replay stream on top: 2026-11-14). With the handler a plain return the command just ends late.
 DVD_TIMEOUT_HANDLER = 0x80336E98
+SINF = 0x803263D4  # sinf and cosf (tools/fast_trig)
+COSF = 0x80326240
+FOBJ_INTERPRET_HOOK = 0x8036B030  # HSD_FObjInterpretAnim entry (mflr r0): never gone back to (tools/fast_anim)
 ROLLBACK_HOOK = 0x8037E214  # HSD_PerfSetStartTime entry (mflr r0)
 HEAPS_RESET_HOOK = 0x80015900  # lbHeap_80015900 entry (mflr r0): a scene's heaps are about to go
 ALLOC_SHORT_HOOK = 0x80343F2C  # OSAllocFromHeap (li r3, 0): no free cell of the size
@@ -109,6 +112,8 @@ LATENCY_PAD_HOOK = 0x8034DD94  # PADRead's end (mr r3, r20)
 LATENCY_RETRACE_HOOK = 0x803759E4  # HSD_VIPreRetraceCB entry (mflr r0)
 XFB_WAIT_HOOK = 0x803761F8  # HSD_VICopyXFBAsync's bl HSD_VIGetXFBDrawEnable, in its inlined buffer wait (tools/ppc/xfb_wait.s)
 OFFLINE_POLL_HOOK = 0x801A4DA0  # the game loop, before it looks for pads (stw r0, 0(r28)): where Slippi Nintendont's PDF is
+EARLY_SOUND_HOOK = 0x80359750  # __AXOutNewFrame, before its bl __AXSyncPBs (mr r3, r30)
+EARLY_SOUND_CALLBACK = 0x803597BC  # and where it gets its callback (lwz r12, -0x4158(r13))
 PING_DISPLAY_HOOK = 0x802F6698  # right after Slippi's in-game set-up (addi r1, r1, 0x18), which makes its HUD
 TEXT_ARGS_HOOK = 0x803A6B98  # Text_InitializeSubtext entry (mflr r0)
 CSS_DELAY_HOOK = 0x80266834  # mnCharSel_802640A0's end: the CSS built, at the start and after the name entry (lwz r0, 0x1EC(r1))
@@ -202,6 +207,8 @@ def main():
     ap.add_argument('--rollback-walk', action='store_true',
                     help="tests: the engine walks the game's allocators' free lists after each load, before each capture "
                          "and at each frame's end, and says when one is first wrong (rollback.c, RB_WALK)")
+    ap.add_argument('--late-at', action='store_true',
+                    help='tests: the report says at which frames pictures came late in level play (rollback.c, RB_LATE_AT)')
     ap.add_argument('--mem1-reserve', type=int, metavar='KIB',
                     help="the savestate engine leaves the game's heap this much, not 512 KiB (tests: 4 makes the heap run "
                          'out, and the engine give pages back, on stages whose heap is small)')
@@ -211,6 +218,9 @@ def main():
     ap.add_argument('--rollback-trace', action='store_true',
                     help='tests: record what the player sees and hears, with their marks (tools/rollback/trace_view.py); '
                          'not with --stall or --heartbeat')
+    ap.add_argument('--rollback-prof', action='store_true',
+                    help='tests: where the frames\' time goes, every 0.2 ms, by 256 bytes of code ("rb f", tools/rollback/prof_view.py); '
+                         'not with --late-at or --latency')
     ap.add_argument('--small-engine', action='store_true',
                     help='tests: the engine built for size (-Os), so the autoplay fits beside the delay buttons')
     ap.add_argument('--no-delay-buttons', action='store_true',
@@ -234,6 +244,9 @@ def main():
     ap.add_argument('--no-offline-poll', action='store_true',
                     help='tests: offline modes read the controller at every retrace, as online play does, as up to '
                          '1.8.4 (without tools/ppc/offline_poll.s): offline timing only')
+    ap.add_argument('--no-early-sound', action='store_true',
+                    help="tests: an online game's sounds start in Melee's own order, 5 ms later "
+                         '(without tools/ppc/early_sound.s)')
     args = ap.parse_args()
     args.next = args.next or slippi_version.next_release()
     args.rollback = not args.no_rollback
@@ -262,6 +275,9 @@ def main():
         online += c2(XFB_WAIT_HOOK, assemble(ROOT / 'tools/ppc/xfb_wait.s'))
     if not args.no_offline_poll:
         reporter += c2(OFFLINE_POLL_HOOK, assemble(ROOT / 'tools/ppc/offline_poll.s'))
+    if not args.no_early_sound:
+        reporter += c2(EARLY_SOUND_HOOK, assemble(ROOT / 'tools/ppc/early_sound.s'))
+        reporter += poke(EARLY_SOUND_CALLBACK, 0x81810008)  # lwz r12, 8(r1)
     if not args.no_ping_display:
         ping_display, _ = pic_code.build(ROOT / 'tools/ping_display/glue.s', [ROOT / 'tools/ping_display/ping_display.c'])
         online += c2(PING_DISPLAY_HOOK, bytes(ping_display))
@@ -280,7 +296,8 @@ def main():
     if args.rollback:
         engine, _ = pic_code.build(ROOT / 'tools/rollback/glue.s', [ROOT / 'tools/rollback/rollback.c'],
                                    defines=slippi_offsets.defines(args.next) +
-                                   (['RB_TRACE'] if args.rollback_trace else []) +
+                                   (['RB_TRACE', 'RB_PROF'] if args.rollback_trace else []) +
+                                   (['RB_PROF'] if args.rollback_prof else []) +
                                    (['RB_VERIFY'] if args.rollback_verify else []) +
                                    (['RB_VERIFY_DEEP'] if args.rollback_verify_deep else []) +
                                    (['RB_WALK'] if args.rollback_walk else []) +
@@ -289,6 +306,7 @@ def main():
                                    (['RB_EV'] if args.marker_events or args.rollback_fs else []) +
                                    (['RB_FS'] if args.rollback_fs else []) +
                                    (['RB_NO_QUIET'] if args.no_quiet else []) +
+                                   (['RB_LATE_AT'] if args.late_at else []) +
                                    ([f'MEM1_RESERVE={args.mem1_reserve * 1024}u'] if args.mem1_reserve is not None else []) +
                                    (['RB_HWTEST'] if args.rollback_hwtest else []) +
                                    (['RB_DIRECT_LOG', 'RB_NO_DX'] if args.latency else []) +
@@ -327,6 +345,14 @@ def main():
         online += c2(LATENCY_COPY_HOOK, bytes(probe))  # (the engine's region has no room for it: its hooks were there already)
         online += c2(LATENCY_PAD_HOOK, assemble(ROOT / 'tools/latency_probe/pad_hook.s'))
         online += c2(LATENCY_RETRACE_HOOK, assemble(ROOT / 'tools/latency_probe/retrace_hook.s'))
+    # Two of Melee's functions replaced by the same in less time: a frame of four characters, and its rollbacks,
+    # fit their refresh with them, and not without (docs/FOUR_PLAYERS.md)
+    fast_anim, _ = pic_code.build(ROOT / 'tools/fast_anim/entry.s', [ROOT / 'tools/fast_anim/fobj.c'], size=True)
+    online += c2(FOBJ_INTERPRET_HOOK, bytes(fast_anim))
+    online += c2(SINF + 4, assemble(ROOT / 'tools/fast_trig/trig.s'))
+    online += poke(SINF, 0x38A00000)  # li r5,0
+    online += poke(COSF, 0x38A00001)  # li r5,1
+    online += poke(COSF + 4, 0x48000000 | (SINF + 4 - (COSF + 4)))  # b
     if args.autoplay:
         online += Path(args.autoplay).read_bytes()
     if args.flight:

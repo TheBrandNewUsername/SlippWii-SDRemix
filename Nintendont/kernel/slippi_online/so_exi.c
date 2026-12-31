@@ -372,9 +372,10 @@ static struct {
 		 * held back until the engine's 0xE0 brings the one read at the usual moment; how many */
 		s32 er_frame;
 		SoLocalPad er_pad;
+		SoLocalPad sent_pad;	/* (the last 0xB0's that went out with it: on_early_pad's check) */
 		u8 er_port;	/* (its 0xB0's controller port: the 0xE0 has none) */
 		u32 er_polls, er_offs;	/* (and rollbacks put off to the next frame's: er_put_off) */
-		u32 er_word_frame, er_odd;	/* (the last 0xB0's frame (on_early_pad); 0xE0s not an early renewal's, logged) */
+		u32 er_word_frame, er_odd, er_wrong;	/* (the last 0xB0's frame (on_early_pad); 0xE0s not an early renewal's, logged) */
 		s32 last_finalized;
 		u32 last_checksum;
 		/* Desync detection (check_sums) */
@@ -388,6 +389,7 @@ static struct {
 		u8 left_said;	/* every opponent gone in the middle of the game: kept for a report */
 		SoDirectGame direct;	/* the ping's part of the engine's word, this game (direct_wanted) */
 		u32 direct_mode;	/* direct_wanted as last told (direct_tell) */
+		u8 deep_logged;			/* (deep_note) */
 		s32 file_frame;			/* the last frame polled when the game was handed a file, 0 none (ack_late) */
 		u8 startup_hold_1f;		/* DIRECT_HOLD_1F (T_DIRECT bit 11): hold 1 refresh at poll_early_on */
 		SoStartOffsets start_offsets;	/* what that goes by */
@@ -731,6 +733,9 @@ static void say_setup(void)
  * state: its setup, a player taken for gone), or other inputs (the netcode). On the online heap, as
  * the checksums: the kernel's data is full. */
 #define DESYNC_PADS 12
+/* An opponent who quits (closes Dolphin) says so, and its inputs came until then. A connection that is lost, or
+ * given up by either side, ends after seconds of waiting for them: ENet's timeout, or the 7 s rule. */
+#define LOST_WAIT_MS 500
 static struct {
 	/* 1: a checksum differs; 2: an opponent was given up, and the game goes on without it; 3: the
 	 * connection to every opponent ended in the middle of a game (what they gave this console up for, or it
@@ -739,6 +744,7 @@ static struct {
 	u8 remotes;
 	u8 over;	/* the game ended before the network thread's turn: the file ends when it is started */
 	u8 player[SO_REMOTE_MAX];
+	u32 waited_ms;	/* (3) how long the game had been waiting for an opponent's input */
 	s32 frame;
 	u8 have[SO_REMOTE_MAX][DESYNC_PADS];
 	u8 pads[SO_REMOTE_MAX][DESYNC_PADS][SO_PAD_SIZE];
@@ -771,6 +777,7 @@ void so_exi_desync_service(void)
 	desync->pending = 0;
 	so_log("desync: %s (frame %d); what this console had:", kind == 1 ? "a frame's checksum is not an opponent's" :
 		kind == 2 ? "an opponent's inputs stopped, and the game goes on without it" :
+		desync->waited_ms < LOST_WAIT_MS ? "the opponent left in the middle of the game" :
 		"the connection to every opponent ended in the middle of the game", (int)desync->frame);
 	say_setup();
 	for (i = 0; i < desync->remotes; i++) {
@@ -794,7 +801,11 @@ void so_exi_desync_service(void)
 		char text[80];
 		so_snprintf(text, sizeof(text), kind == 1 ? "a frame's checksum differs from an opponent's, frame %d" :
 			kind == 2 ? "an opponent's inputs stopped for 7 s at frame %d; the game went on without it" :
-			"the connection to every opponent ended in the middle of the game, frame %d", (int)desync->frame);
+			"the opponent left in the middle of the game, frame %d", (int)desync->frame);
+		/* (the loader asks to send this one, and not the other: rep_core.c) */
+		if (kind == 3 && desync->waited_ms >= LOST_WAIT_MS)
+			so_snprintf(text, sizeof(text), "the connection ended after %u ms without an opponent's input, frame %d",
+				(unsigned)desync->waited_ms, (int)desync->frame);
 		so_logfile_event(kind == 1 ? "desync" : kind == 2 ? "dropped" : "lost", text, 0);
 	}
 	if (kind != 1)
@@ -869,11 +880,12 @@ static struct {
  * 290 to 590. */
 #define MULTI_DELAY_MOST 8
 #define MULTI_WAITS_MORE 4
+static int rollback_wanted(void);
 static u8 lobby_delay(int remotes)
 {
 	u8 delay = so_client_config()->delay;
 	u32 want;
-	if (remotes <= 1 || so_client_config()->test_multi_rollback)
+	if (remotes <= 1 || rollback_wanted())
 		return delay;
 	want = (so_np_slowest_ping_ms() / 2 + so_client_config()->multi_delay_room_ms) * 1000 / FRAME_US + 1 + x.multi_more;
 	if (want > MULTI_DELAY_MOST)
@@ -966,18 +978,13 @@ static int multi_level(s32 frame, const s32 *heads, int remotes)
 	return 1;
 }
 
-/* One opponent: the game rolls back. More (Teams, Party): it waits for inputs, as it did for
- * everyone before 1.4.0, and its opponents roll back as against anyone. Four characters do not
- * fit: their frame is 11 ms of the 16.7 where two characters' is 6 to 8, a rollback of one frame
- * makes it 20 (a load of 360 pages alone is 5 ms), and nearly every frame has one, some opponent's
- * input changing. Measured 2026-11-14 on a LAN with every input shown a frame late
- * (lobby.py --lag 1): the replays the same as Dolphin's, but 6 refreshes in 10 with no new frame
- * and the game at 86% of its speed, its opponents waiting for it. Waiting, the same games ran
- * with no refresh lost. test_multi_rollback: that measurement again. */
+/* Every online game rolls back: against one opponent, and since 2026-12-29 against two or three (Teams, Party).
+ * Until then a lobby's game waited for inputs, as every game did before 1.4.0: four characters did not fit (their
+ * frame was 11 ms of the 16.7, a rollback of one frame made it 20, 6 refreshes in 10 without a new frame,
+ * 2026-11-14). With the engine's work since, the codes of tools/fast_anim and tools/fast_trig, and each opponent's
+ * inputs told to the engine as they come (so_np_publish_more), they do: docs/FOUR_PLAYERS.md. */
 static int rollback_wanted(void)
 {
-	if (so_np_remote_count() > 1 && !so_client_config()->test_multi_rollback)
-		return 0;
 	return so_client_config()->rollback && x.have_client && so_ppc_scratch_free;
 }
 
@@ -1001,6 +1008,28 @@ static void mq_note(s32 frame, int judged);
  * rolling back to the end as the opponent does, and is reset at the next game. In
  * lockstep for those 100-odd frames, each side waited on the other, and the PC
  * halted at its rollback limit. */
+/* Tests (build_online_boot.py --late-at): play's first passes as the engine kept them (rollback.c, T_LATE_PASSES), six a
+ * line: the frame:loops, from its beginning to the pad's read / from that to its end, in 0.1 ms */
+#define ENGINE_LATE_PASSES 0x1159B700u
+static void say_first_passes(void)
+{
+	char line[140];
+	int len = 0;
+	u32 i, k, w[4];
+	for (i = 0; i < 108; i++) {
+		for (k = 0; k < 4; k++)
+			w[k] = so_ppc_word(ENGINE_LATE_PASSES + i * 16 + k * 4);
+		if (!w[3] || w[3] > 20)
+			continue;
+		len += so_snprintf(line + len, sizeof(line) - len, " %u:%u,%d/%d", (unsigned)(i + 84), (unsigned)w[3],
+			(int)((s32)(w[1] - w[0]) / 6075), (int)((s32)(w[2] - w[1]) / 6075));
+		if (len > 110 || i == 107) {
+			so_log("first passes%s", line);
+			len = 0;
+		}
+	}
+}
+
 static void log_game(int keep)
 {
 	u64 us;
@@ -1027,6 +1056,8 @@ static void log_game(int keep)
 	so_log("game pacing: %u polls over 20 ms apart (longest %u us); answers: longest %u us, %u over 1 ms, lock wait up to %u us",
 		(unsigned)x.game.slow_polls, (unsigned)x.game.max_gap_us, (unsigned)x.game.max_answer_us,
 		(unsigned)x.game.slow_answers, (unsigned)x.game.max_lock_us);
+	if (so_client_config()->test_control && x.game.rb)
+		say_first_passes();
 	if (x.game.slow_n) {
 		char text[200];
 		u32 k, n = 0;
@@ -1237,7 +1268,10 @@ static void check_sums(s32 finalized, u32 checksum, int remotes)
 #define ENGINE_SYNC_EARLY (0x1159F500 + 24)	/* (T_SYNC_EARLY) */
 #define ENGINE_DIRECT (0x1159F500 + 28)	/* (T_DIRECT) */
 #define DIRECT_HOLD_1F 0x800u		/* T_DIRECT bit 11: hold 1 refresh at poll_early_on (f40) */
+#define DIRECT_MULTI 0x1000u		/* T_DIRECT bit 12: more than one opponent */
 #define ENGINE_NET_LATE (0x1159F500 + 12)	/* (T_NET_LATE) */
+#define ENGINE_REMOTES (0x1159FE40 + 12)	/* (T_REMOTES) */
+#define ENGINE_MORE 0x1159EB00	/* (T_MORE) */
 #define ENGINE_REFRESH 0x1159FE40	/* (T_REFRESH: the opponent's inputs for a rollback's frames, so_np_publish_refresh; to 0x1159FF60,
 				 * and the receive thread's (T_EARLY) 0x1159FF60-0x1159FF80 and 0x1159FFC0-0x115A0000) */
 /* The start's steer. A game mostly begins with the Wii 10 to 25 ms ahead of where it settles
@@ -1306,6 +1340,23 @@ static void ack_late(s32 frame)
 		so_set_ppc_word(ENGINE_NET_LATE, (u32)frame);
 }
 
+/* More than one opponent: a Wii loads slower than a PC, and with one opponent
+ * send_frozen_pads makes that up; with more, the others halt for it at frame 8 and it then runs 50 to
+ * 107 ms behind them. The time sync made that up from frame 150 on, in play, where a player felt it
+ * (docs/FOUR_PLAYERS.md). So it is made up in the countdown, before anyone can move (84): from frame 30,
+ * every 5 frames, one frame run twice if behind by over half of one, or from 60 one waited out if ahead by
+ * over one. By where the game is now each time: the PCs are not level with each other either (one 50 ms
+ * ahead of the others, which then waited 3 frames), and all of the gap at frame 30 made up at once left the
+ * Wii up to 56 ms ahead in 3 games of 27, its first rollbacks deep and late, and then 42 behind. */
+#define START_SYNC_FRAME 30
+#define START_SYNC_WAITS 60
+#define START_SYNC_LAST 80
+#define START_SYNC_EVERY 5
+static int start_sync_on(void)
+{
+	return so_np_remote_count() > 1 && rollback_wanted();
+}
+
 /* A game ahead by more than this at its start waits a frame out; 19683 leaves it 3 ms ahead (12350 was
  * worse: docs/FINDINGS.md) */
 #define SKIP_AT_US 19683
@@ -1329,8 +1380,12 @@ static int time_sync_skip(s32 frame)
 		fresh_sum += so_np_newest_offset_us();
 		fresh_n++;
 	}
-	if ((frame + 10) % TIME_SYNC_INTERVAL == 0 && !x.game.skipping && frame <= 80) {
-		s32 offset = (frame == 80 && fresh_n >= 5 ? fresh_sum / fresh_n : so_np_time_offset_us()) - steer_coming();
+	if (start_sync_on() ? frame >= START_SYNC_WAITS && frame <= START_SYNC_LAST && frame % START_SYNC_EVERY == 0 && !x.game.skipping :
+	    (frame + 10) % TIME_SYNC_INTERVAL == 0 && !x.game.skipping && frame <= 80) {
+		/* (more than one opponent: the newest reading is whichever of them sent last, and none is told
+		 * the steer's acks, so there is nothing of it to come) */
+		s32 offset = start_sync_on() ? so_np_recent_offset_us() :
+			(frame == 80 && fresh_n >= 5 ? fresh_sum / fresh_n : so_np_time_offset_us()) - steer_coming();
 		s32 leave = SKIP_AT_US - FRAME_US;
 		if (frame == 80 && so_client_config()->test_control)
 			so_log("sync 80 %d", (int)offset);
@@ -1453,10 +1508,6 @@ static void echo_steer(s32 frame, s32 behind)
 static u32 direct_wanted(void)
 {
 	const SoConfig *c = so_client_config();
-	/* (more than one opponent, which only a test rolls back against: never. It goes by one
-	 * opponent's ping and inputs.) */
-	if (so_np_remote_count() > 1)
-		return 0;
 	if (c->rollback_direct != 1)
 		return c->rollback_direct > 1 ? c->rollback_direct - 1 : 0;
 	{
@@ -1470,13 +1521,15 @@ static u32 direct_wanted(void)
 }
 
 /* (the engine's word, as last told: how; in bit 9 the first game against this opponent,
- * bit 10 DIRECT_ANSWER_EARLY, bit 11 DIRECT_HOLD_1F) */
+ * bit 10 DIRECT_ANSWER_EARLY, bit 11 DIRECT_HOLD_1F, bit 12 DIRECT_MULTI) */
 static u32 direct_word(void)
 {
 	u32 word = x.game.direct_mode | (so_np_first_game() ? 0x200 : 0) |
 		(so_client_config()->rollback_answer_early ? 0x400 : 0);
 	if (x.game.startup_hold_1f && (word & 0xFF))
 		word |= DIRECT_HOLD_1F;
+	if (so_np_remote_count() > 1)
+		word |= DIRECT_MULTI;
 	return word;
 }
 
@@ -1534,8 +1587,22 @@ static void fine_sync(s32 offset, int countdown)
 	x.game.fine_sum = x.game.fine_n = 0;
 }
 
+/* A frame of start_sync's to run twice */
+static int start_sync_advance(s32 frame)
+{
+	s32 offset;
+	if (!start_sync_on() || frame < START_SYNC_FRAME || frame > START_SYNC_LAST || frame % START_SYNC_EVERY)
+		return 0;
+	offset = so_np_recent_offset_us();
+	if (frame == START_SYNC_FRAME || frame == START_SYNC_LAST)
+		so_log("exi: frame %d: %d us behind", (int)frame, (int)-offset);
+	return offset < -FRAME_US / 2;
+}
+
 static int time_sync_advance(s32 frame)
 {
+	if (start_sync_advance(frame))
+		return 1;
 	if (frame % TIME_SYNC_INTERVAL == 0) {
 		s32 offset = so_np_time_offset_us();
 		if (offset < -(FRAME_US + 10000) && !x.game.advancing) {
@@ -1600,6 +1667,12 @@ static int catch_up(s32 frame)
 {
 	if (!lost_owed(frame) || frame - x.game.caught_up_frame < CATCH_UP_EVERY)
 		return 0;
+	/* More than one opponent (tests: rollback_wanted): only while the time sync reads the game over half a
+	 * frame behind, where a frame more leaves it nearer level. By the clock alone 71 advances of 108 came
+	 * with it level or ahead, and ahead by 8 ms 13% of its frames were late, against 1.3% just behind
+	 * (docs/FOUR_PLAYERS.md, 2026-12-28). The refresh stays owed. */
+	if (so_np_remote_count() > 1 && so_np_time_offset_us() > -FRAME_US / 2)
+		return 0;
 	x.game.lost_done++;
 	x.game.caught_up++;
 	x.game.caught_up_frame = frame;
@@ -1617,9 +1690,9 @@ static int catch_up(s32 frame)
  * early, a desync. (Seen at two a refresh after a stall of 3.) The engine says how
  * many frames the game has started (rb_frame). */
 #define ENGINE_INPUT_WAIT (ENGINE_GAME_FRAMES + 4)	/* (T_INPUT_WAIT) */
-#define ENGINE_REMOTE_CHANGED (ENGINE_GAME_FRAMES + 16)	/* (T_REMOTE_CHANGED) */
+#define ENGINE_REMOTE_CHANGED (ENGINE_REFRESH + 20)	/* (T_REMOTE_CHANGED) */
 #define ENGINE_POLL_EARLY (ENGINE_GAME_FRAMES + 20)	/* (T_POLL_EARLY) */
-#define ENGINE_REMOTE_HEAD (ENGINE_GAME_FRAMES + 8)	/* (T_REMOTE_HEAD) */
+#define ENGINE_REMOTE_HEAD (ENGINE_REFRESH + 16)	/* (T_REMOTE_HEAD) */
 #define CATCHING_LAST 240	/* (a game this late is left to the time sync) */
 static int catch_up_after_load(s32 frame, u8 delay, s32 frozen_head)
 {
@@ -1698,6 +1771,18 @@ static void depth_note(s32 frame, s32 behind)
 	x.game.depth_frame = frame;
 }
 
+/* Tests, several opponents: which of them a deep frame waits for, and where each one's game is against this one
+ * (play's first 24 frames 4 or more behind) */
+static void deep_note(s32 frame, s32 behind)
+{
+	if (behind < 4 || frame < 84 || so_np_remote_count() < 2 || !so_client_config()->test_control || x.game.deep_logged >= 24)
+		return;
+	x.game.deep_logged++;
+	so_log("deep %d: %d %d %d behind; offsets %d %d %d us", (int)frame, (int)(frame - so_np_remote_head_frame(0)),
+		(int)(frame - so_np_remote_head_frame(1)), so_np_remote_count() > 2 ? (int)(frame - so_np_remote_head_frame(2)) : 0,
+		(int)so_np_offset_of(0), (int)so_np_offset_of(1), (int)so_np_offset_of(2));
+}
+
 /* 0xE0's pad, as a 0xB0's (so_exi_after_ack): there is no answer to wait for */
 static void send_after_ack(const SoLocalPad *pad)
 {
@@ -1772,7 +1857,14 @@ static void on_early_pad(const u8 *p)
 		send_after_ack(&x.game.er_pad);
 		so_client_lock();	/* (what the 0xB0 left for the usual moment) */
 		if (frame != x.game.depth_frame)
-			depth_note(frame, frame - so_np_remote_head_frame(0));
+		{
+			s32 head = so_np_remote_head_frame(0);
+			for (i = 1; i < so_np_remote_count(); i++)
+				if (so_np_remote_head_frame(i) < head && !gone_for_good(i))
+					head = so_np_remote_head_frame(i);
+			depth_note(frame, frame - head);
+			deep_note(frame, frame - head);
+		}
 		if (so_np_status() == SO_NP_CONNECTED && so_np_remote_count())
 			quality_pass(frame, now, 0, visible_head(0, frame, now));
 		so_client_unlock();
@@ -1783,9 +1875,15 @@ static void on_early_pad(const u8 *p)
 	if (so_client_config()->rollback_early && frame > 90 && x.game.er_odd++ < 6)
 		so_log("exi: 0xE0 of frame %d, not an early renewal's (the last 0xB0's frame %u, the kernel's er_frame %d)",
 			(int)frame, (unsigned)x.game.er_word_frame, (int)x.game.er_frame);
+	/* (a frame whose 0xB0 sent another pad than the one the game now has in its place: a desync) */
+	if (x.game.rb && frame == (s32)x.game.er_word_frame && x.game.sent_pad.frame == frame + p[13] &&
+	    memcmp(x.game.sent_pad.pad, p + 14, so_pad_wire) && x.game.er_wrong++ < 6)
+		so_log("exi: PAD PLAYED IS NOT THE ONE SENT: frame %d, %08x %08x, sent %08x %08x", (int)frame,
+			(unsigned)so_get_u32(p + 14), (unsigned)so_get_u32(p + 18), (unsigned)so_get_u32(x.game.sent_pad.pad),
+			(unsigned)so_get_u32(x.game.sent_pad.pad + 4));
 	/* (and only for a frame not polled yet: one polled already has its pad with the opponent, or is to be
 	 * polled again after a skip, and a second pad for it is not the one the game plays) */
-	if (!client_up() || !x.game.rb || frame <= 120 || x.game.early_frame || frame <= (s32)x.game.er_word_frame)
+	if (!client_up() || !x.game.rb || frame <= (so_np_remote_count() > 1 ? START_SYNC_LAST : 120) || x.game.early_frame || frame <= (s32)x.game.er_word_frame)
 		return;
 	so_client_lock();
 	ok = so_np_status() == SO_NP_CONNECTED;
@@ -1939,6 +2037,7 @@ void so_exi_scratch_boot(void)
 		ENGINE_REMOTE_HEAD, ENGINE_NET_LATE, ENGINE_REMOTE_CHANGED, ENGINE_EVENTS,
 		0x1159EA00u,	/* T_HANG_RING's count */
 		0x1159FE40u,	/* T_REFRESH's mode (ENGINE_REFRESH, defined below) */
+		ENGINE_REMOTES,
 	};
 	u32 a;
 	if (!so_ppc_scratch_free)
@@ -2670,8 +2769,11 @@ static void on_online_inputs(const u8 *p)
 	u32 checksum = so_get_u32(p + 9);
 	/* (bit 7 of the delay: a renewal the engine made early for a rollback, rollback.c rb_idle; its pad and its
 	 * time come with the 0xE0 after it. In the command itself, not a word beside it: a word was once read
-	 * stale, and a normal poll's pad held back.) */
-	int er = (p[13] & 0x80) && x.game.rb && frame > 90;
+	 * stale, and a normal poll's pad held back.)
+	 * From which frame on is the engine's to say, and only there (ER_FROM): this had its own 90, and when the engine began
+	 * at 84 with several opponents (be7ac573) the frames between went out with the renewal's stand-in pad while the game
+	 * played the one read after it: 3 of 41 games desynced at frame 91 or 92, 2026-12-29. */
+	int er = (p[13] & 0x80) && x.game.rb;
 	/* (bit 6: the engine has no time for the rollback this poll would bring; it is to have the inputs it had, and
 	 * the new ones at an early renewal of the next frame's: rollback.c, er_put_off) */
 	int off = (p[13] & 0x40) && x.game.rb;
@@ -2700,7 +2802,8 @@ static void on_online_inputs(const u8 *p)
 	if (frame == x.game.early_frame)
 		t_poll = x.game.early_us;
 	if (x.game.rb && frame > 0 && frame <= 600 && frame % 30 == 0 && so_client_config()->test_control)	/* (tests: where a game starts) */
-		so_log("sync %d %d", (int)frame, (int)so_np_time_offset_us());
+		so_log("sync %d %d (%d %d %d)", (int)frame, (int)so_np_time_offset_us(), (int)so_np_offset_of(0),
+			(int)so_np_offset_of(1), (int)so_np_offset_of(2));
 	if (x.game.last_poll_us && frame > 1 && !er) {
 		u32 gap = (u32)(t_poll - x.game.last_poll_us);
 		if (!x.game.startup_hold_logged && (direct_word() & DIRECT_HOLD_1F) &&
@@ -2759,7 +2862,10 @@ static void on_online_inputs(const u8 *p)
 		so_np_start_game();
 		so_np_ack_back(0);
 		if (so_ppc_scratch_free)
+		{
 			so_np_publish_refresh(ENGINE_REFRESH, 0);	/* (until this game rolls back: below) */
+			so_np_publish_more(0, ENGINE_REMOTES);
+		}
 		memset(&echo, 0, sizeof(echo));
 		echo_steer(0, 0);
 		x.later.steer = x.later.suggest = 0;
@@ -2805,24 +2911,26 @@ static void on_online_inputs(const u8 *p)
 		so_set_ppc_word(ENGINE_POLL_HW, 0);
 		last_poll_hw = x.b0_hw = 0;
 		so_set_ppc_word(ENGINE_SYNC_EARLY, 0);
-		/* (one opponent: the word is its newest input; tests' lag hides inputs it would see) */
+		/* (the words: each opponent's newest input; tests' lag hides inputs they would see) */
+		int told = so_np_remote_count() == 1 || (next_mode() && !so_client_config()->test_lag_frames);
 		so_client_lock();
 		so_set_ppc_word(ENGINE_REMOTE_HEAD, (u32)so_np_remote_head_frame(0));
 		so_set_ppc_word(ENGINE_NET_LATE, 0);
 		so_set_ppc_word(ENGINE_REMOTE_CHANGED, (u32)so_np_remote_head_frame(0));
-		so_np_publish_head(so_np_remote_count() == 1 ? ENGINE_REMOTE_HEAD : 0, ENGINE_REMOTE_CHANGED, ENGINE_REFRESH + 8, delay);
+		so_np_publish_head(told ? ENGINE_REMOTE_HEAD : 0, ENGINE_REMOTE_CHANGED, ENGINE_REFRESH + 8, delay);
 		/* (one opponent, and the answer with its predictions (3.6.5): the ring holds what the game's answers
 		 * give it; tests' lag hides inputs the ring would not) */
-		so_np_publish_refresh(ENGINE_REFRESH, so_np_remote_count() == 1 && next_mode() &&
+		so_np_publish_refresh(ENGINE_REFRESH, told && next_mode() &&
 			!so_client_config()->test_lag_frames ? so_client_config()->rollback_refresh : 0);
-		so_set_ppc_word(ENGINE_INPUT_WAIT, so_np_remote_count() == 1 && !so_client_config()->test_lag_frames ?
+		so_np_publish_more(told ? ENGINE_MORE : 0, ENGINE_REMOTES);
+		so_set_ppc_word(ENGINE_INPUT_WAIT, told && !so_client_config()->test_lag_frames ?
 			so_client_config()->rollback_wait_ms * 1000u | (so_client_config()->rollback_wait_ms > 5 ? 0x80000000u : 0) |
 			(so_client_config()->rollback_early ? 0x40000000u : 0) |	/* (rollback.c: ER_ON) */
 			(so_client_config()->rollback_skipcap ? 0x20000000u : 0) |	/* (rollback.c: SK_ON) */
 			(so_client_config()->rollback_skipcap > 1 ? 0x10000000u : 0) : 0);	/* (rollback.c: SK_ADAPT) */
 		x.game.er_frame = 0;
 		x.game.er_polls = x.game.er_offs = 0;
-		x.game.er_odd = 0;
+		x.game.er_odd = x.game.er_wrong = 0;
 		so_client_unlock();
 	} else if (frame == 2 && x.game.depth_frame != 2 && !rollback_wanted()) {
 		so_log("exi: this game waits for inputs (rollback %u, scratch %u, %u opponents)",
@@ -2864,6 +2972,8 @@ static void on_online_inputs(const u8 *p)
 		    so_np_disconnect_reason() != SO_DISCONNECT_POOR_PERFORMANCE) {
 			x.game.left_said = 1;
 			desync_keep(3, frame, 0);
+			if (desync)
+				desync->waited_ms = x.game.run ? (u32)((so_time_us() - x.game.wait_since_us) / 1000) : 0;
 		}
 		so_client_unlock();
 		r[0] = RESP_DISCONNECTED;
@@ -2914,10 +3024,12 @@ static void on_online_inputs(const u8 *p)
 		/* Lockstep needs this frame's input; rollback predicts up to 7 frames
 		 * (Dolphin's ROLLBACK_MAX_FRAMES; it then halts a frame). */
 		heads[i] = newest = visible_head(i, frame, t_in);
-		if (off && remotes == 1 && newest > x.game.seen[0] && within_rollback_limit(frame, finalized, x.game.seen[0])) {
-			heads[0] = x.game.seen[0];
-			x.game.er_offs++;
+		if (off && newest > x.game.seen[i] && within_rollback_limit(frame, finalized, x.game.seen[i])) {
+			heads[i] = x.game.seen[i];
+			x.game.er_offs += !i;
 		}
+		if (remotes > 1 && x.game.rb && gone_for_good(i))
+			so_np_publish_gone(i);
 		/* A game loaded before the opponent's: its frozen frames' pads are known (0), so it
 		 * does not wait for them in lockstep, a round trip's half behind the opponent from
 		 * then on; it runs on as a PC does, and the time sync levels it (time_sync_skip). */
@@ -2957,7 +3069,7 @@ static void on_online_inputs(const u8 *p)
 		ready = multi_hold(frame, heads, remotes, t_in);
 	/* Its pad is with the opponent already (on_early_pad, send_frozen_pads): it runs. */
 	frozen_head = so_np_frozen_pads_sent(frame + delay);
-	if (frame == 1 && frozen_head > SO_NP_WAIT_PADS)
+	if (frame == 1 && frozen_head > (remotes > 1 ? SO_NP_WAIT_PADS_MORE : SO_NP_WAIT_PADS))
 		x.game.catching = 1;
 	sent_frozen = frame + delay <= frozen_head;
 	sent_early = sent_frozen || (x.game.early_frame && frame == x.game.early_frame);
@@ -3003,6 +3115,7 @@ static void on_online_inputs(const u8 *p)
 				behind = b;
 		}
 		depth_note(frame, behind);
+		deep_note(frame, behind);
 	}
 
 	if (frame == 1 && !x.dummies_sent) {
@@ -3061,6 +3174,8 @@ static void on_online_inputs(const u8 *p)
 		memcpy(pad.pad, p + 14, SO_PAD_SIZE);
 		x.pend.pad = pad;	/* sent after the answer */
 		x.pend.has_pad = !er;
+		if (!er)
+			x.game.sent_pad = pad;
 		if (er) {
 			x.game.er_frame = frame;
 			x.game.er_pad = pad;	/* (its pad replaced by the 0xE0's: on_early_pad) */
@@ -3068,7 +3183,7 @@ static void on_online_inputs(const u8 *p)
 				x.game.er_port = p[TXB_INPUT_SOURCE_INDEX];
 			x.game.er_polls++;
 		}
-		if (sent_frozen && (so_get_u32(p + 14) || so_get_u32(p + 18))) {
+		if (sent_frozen && (so_get_u32(p + 14) || so_get_u32(p + 18) || (remotes > 1 && p[14 + SO_PAD_INPUT]))) {
 			x.stats.early_wrong++;
 			if (!x.game.early_wrong++)
 				so_log("exi: FROZEN PAD SENT AHEAD IS WRONG: this is frame %d's", (int)frame);

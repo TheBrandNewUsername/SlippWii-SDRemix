@@ -671,7 +671,7 @@ static u32 NetworkThread(void *unused)
 	}
 	for (;;) {
 		if (stopping && !stopped_io) {
-			so_logfile_service(1, 1);	/* (the card's last write: the game is over) */
+			so_logfile_last();	/* (the game is over) */
 			stopped_io = 1;
 		}
 		if (flush_asked) {

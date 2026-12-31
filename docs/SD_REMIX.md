@@ -4,7 +4,7 @@
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
 Slippi Dolphin. It is the one modded disc SlippWii takes.
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4, 1.8.6 and 1.9.1 (see *What was tested*); this one, from 1.10.0-beta.3, not yet.
+Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4, 1.8.6 and 1.9.1 (see *What was tested*); the ones from 1.10's betas, this one too, not yet.
 
 ## For players
 
@@ -83,9 +83,10 @@ author placed everything. The fix makes that the only answer: `801FFADC` returns
 far the stage moved, gives 0, 0, 0 (six lines, 48 bytes). The opponent needs the same version for this stage, or luck; the
 others are as in the code without it.
 
-- **Room.** Slippi's codes and this one are more than 64 KB, so the kernel's buffer is 80 KB now (72 until SlippWii 1.10, whose own online codes are in it too). The game's
+- **Room.** Slippi's codes and this one are more than 64 KB, so the kernel's buffer is 88 KB now (72 until SlippWii 1.10, whose own online codes are in it too; SlippWii's own is 80). The rollback engine
+  looks for the codes' end over the same length (`codeset_bounds`, `tools/rollback/rollback.c`): the two change together. The game's
   memory starts after them. The rollback engine needs the audio heap to end below `0x8071B000`
-  (`add_audio_excludes`): with a full buffer it ends at `0x806F0D20`.
+  (`add_audio_excludes`): with a full buffer it ends at `0x806F2D20`.
 - **Other codes.** None of its 24 places is one that Slippi's codes or SlippWii's change. One is a branch of SD
   Remix's (`0x801FCFE8`, Mushroom Kingdom II): that makes a call only sometimes, this code never.
 - **SD Remix's Omega stages** (`GoXx.dat`) go by the same stage numbers, so it writes into them too. They have
@@ -124,7 +125,7 @@ the codes that are on are one after the other in `/slippwii/codes-sdremix.gct`.
   in that frame.
 - **Smaller "Ready, GO!"** (hook `802F71E0`; `NIN_SWF_SMALL_GO`, `g_small_ready_go.bin`) is as in Dolphin's list.
 
-With all three and every other option on, the codeset is 81440 bytes of the 81920 there is room for. No address is
+With all three and every other option on, the codeset is 83816 bytes of the 90112 there is room for. No address is
 changed by two codes where one is one of these. Slippi has hooks beside the first one (`802F666C`, `802F6694`), and so has
 SlippWii (`802F6698`), not on it.
 
@@ -198,3 +199,9 @@ codes: it is in that one place. SD Remix's speed code was run 6000 times with ch
 with the fighter's data behind its object, the changed code does what it did, 6000 of 6000; with the data elsewhere, too, where the
 unchanged code was wrong each time a move had a speed of its own (2324). The delay on the stage select screens uses the D-pad, SD Remix's
 pages L and R. Not yet played on a Wii.
+
+**On SlippWii 1.10.0-beta.4:** the PC tests again. Its codes are 2.4 KB more, and SD Remix's with this fork's no longer fitted in 80 KB: the
+online codes come last, so they would have been left out, the rollback engine's hooks with them. What the beta replaces in the game, its animation tracks' reader, sine
+and cosine (`tools/fast_anim`, `tools/fast_trig`) and the sound driver's order, SD Remix does not change. The author's own two comparisons were run
+on SD Remix's program: 400000 random tracks and the 5272 different ones in SD Remix's own files, 27 million values, and 80 million sines and
+cosines: all the same to the bit. Not yet played on a Wii.

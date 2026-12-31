@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0-beta.4+sdremix.18 (this fork, from 1.10.0-beta.4)
+
+- **Everything of SlippWii 1.10.0-beta.4**: online sounds 5 ms sooner and quicker animation code, in SD Remix's Direct games too.
+- **More room for the online codes**: 88 KB, 80 before. With SD Remix's own codes and this fork's options on, beta 4's no longer fit, and
+  the game would have started without its rollback netcode.
+
 ## 1.10.0-beta.3+sdremix.17 (this fork, from 1.10.0-beta.3)
 
 - **Everything of SlippWii 1.10.0-beta.3**: the rebuilt rollback netcode, for Melee and SD Remix, and the delay buttons on the stage
@@ -45,6 +51,15 @@
   option can still change it, until the next start. It was always stereo.
 - **Night Mode**, on the *Nintendont Settings* page: SlippWii's own menus with a black background and light text. The first screens of a
   start are dark in either look: the settings are on the SD card, which cannot be read yet.
+## 1.10.0-beta.4
+
+- **Rollback in Teams and Party.** These modes now play at your own *Delay Frames*, as Direct and Unranked do. At 1 that is a
+  tournament console's input delay, up to about 75 ms of ping on a steady connection (above it, some games play 8 ms later); before, the Wii waited for everyone's inputs, some 50 ms more lag. Thanks to
+  superginger65, whose work this starts from.
+- **Sound comes 5 ms sooner online**, closer to offline. Thanks to braxtonhall, whose work this starts from.
+- **Better problem reports.** SlippWii now also asks to send one after a lost connection, and reports say what your game image
+  is and keep a desync's details even when you play on.
+
 ## 1.10.0-beta.3
 
 - **Send problem reports from the Wii.** After a crash, a freeze or a desync, SlippWii asks at its next start whether to send

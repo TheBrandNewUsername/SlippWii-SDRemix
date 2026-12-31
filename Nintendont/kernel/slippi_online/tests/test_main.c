@@ -778,6 +778,20 @@ static void test_time_sync(void)
 	so_time_sync_reset(&s);
 	so_time_sync_add(&s, 77);
 	CHECK_INT(so_time_sync_offset(&s, &valid), 77);
+	/* The newest three alone: none under three, one odd one of them ignored, round the ring's end too. */
+	so_time_sync_recent(&s, &valid);
+	CHECK_INT(valid, 0);
+	for (i = 0; i < 29; i++)
+		so_time_sync_add(&s, -60000);
+	so_time_sync_add(&s, 9000);
+	CHECK_INT(so_time_sync_recent(&s, &valid), -60000);
+	CHECK_INT(valid, 1);
+	so_time_sync_add(&s, 1000000);
+	CHECK_INT(so_time_sync_recent(&s, &valid), 9000);
+	so_time_sync_add(&s, 8000);
+	CHECK_INT(so_time_sync_recent(&s, &valid), 9000);
+	so_time_sync_add(&s, 7000);
+	CHECK_INT(so_time_sync_recent(&s, &valid), 8000);
 	/* We sent frame 100 at t=1 s; their frame 100 arrives 10 ms later with
 	 * a 4 ms ping: they sent it 8 ms after us, so we are 8 ms ahead. */
 	CHECK_INT(so_time_sync_sample(1010000, 4000, 100, 100, 1000000), 8000);
@@ -2808,6 +2822,8 @@ static void test_remix_codes(void)
 
 /* ---- so_logfile ------------------------------------------------------------ */
 
+static int never_quiet(void) { return 0; }
+
 static void test_logfile(void)
 {
 	static u8 arena[0x10000] __attribute__((aligned(32)));
@@ -3044,12 +3060,56 @@ static void test_logfile(void)
 	f = test_log_file("/slippwii/logs/reports.txt", NULL);
 	CHECK(f && strstr(f, "1 freeze-1.txt freeze:") && strstr(f, "2 connect-2.txt connect: Could not reach"));
 	CHECK(f && !strstr(f, "ABCD"));
+	/* the console left while the next game loads: the last write is whole all the same */
+	so_logfile_event("desync", "a frame's checksum differs from an opponent's, frame 198", 0);
+	so_logfile_line("9.500 the last game's line");
+	so_logfile_quiet = never_quiet;
+	CHECK_INT(so_logfile_service(1, 1), 0);
+	so_logfile_last();
+	so_logfile_quiet = NULL;
+	f = test_log_file("/slippwii/logs/desync-3.txt", NULL);
+	CHECK(f && strstr(f, "9.500 the last game's line\n") != NULL);
+	test_log_files_reset();
+	so_logfile_test_reset();
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_logfile_init(0);
+	CHECK_INT(so_write_file("/slippwii/logs/number.txt", "2\n", 2), 0);
 	/* a hang: a crash's file, at once, in the match; named a crash, the hang its verdict */
 	so_logfile_crash();
 	so_logfile_event("hang", "no pad poll for 5000 ms in a match: the game has hung", 0);
 	so_logfile_service(0, 0);	/* (the lines are the host log's, not the ring's: the file and the index are what count) */
 	f = test_log_file("/slippwii/logs/crash-3.txt", NULL);
 	CHECK(f && strstr(f, "SlippWii crash report, number 3") == f && strstr(f, "VERDICT hang: no pad poll for 5000 ms"));
+	/* quick rematches: no quiet moment until the lobby ends, and by then the ring has only later games.
+	 * The desync's own lines are in its file all the same, once and first (a player's, 2026-12-30) */
+	test_log_files_reset();
+	so_logfile_test_reset();
+	CHECK_INT(so_alloc_init(arena, sizeof(arena)), 0);
+	so_logfile_init(0);
+	so_logfile_line("1.000 exi: checksum differs at frame 198");
+	so_logfile_event("desync", "a frame's checksum differs from an opponent's, frame 198", 0);
+	so_logfile_line("2.000 that game's last line");
+	so_logfile_report_end();
+	for (i = 0; i < 3000; i++) {
+		so_snprintf(line, sizeof(line), "3.%04d a later game's line", i);
+		so_logfile_line(line);
+		if (i % 1000 == 999) {
+			CHECK_INT(so_logfile_service(0, 0), 0);
+			so_logfile_report_end();	/* (each later game's end) */
+		}
+	}
+	CHECK(so_logfile_service(1, 0) > 0);
+	f = test_log_file("/slippwii/logs/desync-1.txt", NULL);
+	CHECK(f && strstr(f, "VERDICT desync: a frame's checksum differs") && strstr(f, "the game image: "));
+	CHECK(f && strstr(f, "frame 198\n2.000 that game's last line\n(lines are missing here") != NULL);
+	CHECK(f && strstr(f, "3.2999 a later game's line\n"));
+	CHECK(so_logfile_path() == NULL);
+	{
+		SoAllocStats a;
+		so_alloc_stats(&a);
+		CHECK_INT(a.failures, 0);
+		CHECK_INT(a.blocks, 3);	/* (what was kept is given back: the ring, the chunk, the names are left) */
+	}
 	test_log_files_reset();
 	so_logfile_test_reset();
 }

@@ -84,7 +84,7 @@ WII_PORT = 41234  # the Wii's session port in sweeps (local_port): where "SLPWII
 # Dolphins then reach the fake matchmaking server at 127.0.0.1: it answers
 # from where they play, and this PC's address there is the relay's.
 PC_PORT, STANDIN_PORT = lane.PC_PORT, lane.STANDIN_PORT  # 51500, 51600 (lane.py: other lanes, other ports)
-FAILURES = re.compile(r'CRASH:|PANIC|rb MISS|rb LOST|rb VERIFY|rb WALK [1-9]|PAD SENT AHEAD IS WRONG|PPC HUNG|GAME STUCK')  # (a desync is reported, the games go on)
+FAILURES = re.compile(r'CRASH:|PANIC|rb MISS|rb LOST|rb VERIFY|rb WALK [1-9]|PAD SENT AHEAD IS WRONG|PAD PLAYED IS NOT THE ONE SENT|PPC HUNG|GAME STUCK')  # (a desync is reported, the games go on)
 STALL_S = 120  # no Wii log line for this long once its games started: stuck
 STALL_FIRST_S = 300  # before them (matchmaking, a first boot)
 # The Wii's matchmaking (Slippi's WebSocket service; 3.6.4's ENet one is retired): the test server's WebSocket

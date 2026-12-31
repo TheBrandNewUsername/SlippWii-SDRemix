@@ -26,7 +26,7 @@ import ab  # noqa: E402
 
 RUNS = ROOT / 'build/sweep/runs'
 BASELINES = ROOT / 'build/sweep/baselines.json'
-FATAL = re.compile(r'CRASH:|PANIC|DESYNC at|rb MISS|rb LOST|rb VERIFY|PAD SENT AHEAD IS WRONG|PPC HUNG')
+FATAL = re.compile(r'CRASH:|PANIC|DESYNC at|rb MISS|rb LOST|rb VERIFY|PAD SENT AHEAD IS WRONG|PAD PLAYED IS NOT THE ONE SENT|PPC HUNG')
 PERSON_CHANGES_PER_S = (15, 45)	# a person's input changes a second, from real replays: 29 (bots used to do 11.6)
 UNFREEZE = 84
 LATE_RETRACE_LINE = 22	# handled this late, the frame shows a refresh late, with nothing in the record's repeats: the capture card saw it at 22-31

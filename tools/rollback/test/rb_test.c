@@ -562,6 +562,32 @@ static int test_direct(void)
 	direct_frames(e, 801, 2400, 1, 6);
 	CHECK(!e->direct_skip && FLAG == 0 && e->direct_skips == 3);
 
+	/* several opponents: at step 1 a frame late again is never the game's end level, but the skip waits until
+	 * DIRECT_MULTI_EVERY frames after the last one */
+	direct_game(e, 1 | DIRECT_MULTI);
+	direct_frames(e, 41, 49, 1, 6);
+	direct_take(e);
+	direct_frames(e, 50, 500, 0, 6);
+	direct_frames(e, 501, 502, 1, 21);
+	direct_take(e);
+	direct_frames(e, 503, 600, 0, 6);
+	direct_frame(e, 601, 1, 21);
+	CHECK(e->direct_step == 0x01);
+	direct_frames(e, 602, 640, 1, 6);
+	CHECK(e->direct_skip == 1 && e->direct_skips == 3);
+	direct_take(e);
+	direct_frames(e, 641, 700, 0, 6);
+	direct_frame(e, 701, 1, 30);
+	CHECK(e->direct_step == 0x01 && !(e->direct_is & 8) && (e->direct_is & DIRECT_RELEVEL));
+	direct_frames(e, 702, 900, 1, 6);
+	CHECK(!e->direct_skip && e->direct_skips == 3);
+	direct_frames(e, 901, 960, 1, 6);
+	CHECK(e->direct_skip == 1 && e->direct_skips == 4);
+	direct_take(e);
+	direct_frames(e, 961, 1400, 0, 6);
+	direct_frames(e, 1401, 1402, 1, 30);	/* (long after the last: at once) */
+	CHECK(e->direct_skip == 1 && e->direct_skips == 5 && e->direct_step == 0x01);
+
 	/* the next game against the same opponent: step 0 again, nothing carried from the game before */
 	direct_game(e, 1);
 	CHECK(e->direct_step == 0x00 && e->deep_game == 0);
@@ -1044,6 +1070,83 @@ static int rf_frame(Engine *e, s32 latest, s32 frame, const u8 *want)
 	return 1;
 }
 
+/* Three opponents (Teams and Party): each one's words and ring; a frame's inputs are in once all three's are */
+static int test_lobby(void)
+{
+	static Engine engine;
+	Engine *e = &engine;
+	const u32 odb0 = *(u32 *)(uintptr_t)(SDA_BASE + OFST_R13_ODB_ADDR), rem0 = *SCRATCH_WORD(T_REMOTES);
+	const u32 changed0 = *SCRATCH_WORD(T_REMOTE_CHANGED), head0 = *SCRATCH_WORD(T_REMOTE_HEAD);
+	const s32 L = 500;
+	const u32 one = ROLLBACK_MAX_FRAME_COUNT * PAD_REPORT_SIZE;
+	static u8 before[RF_RXB_SIZE];
+	u8 p2[12], p3[12], p4[12];
+	u32 i;
+	s32 k;
+	memset(e, 0, sizeof(*e));
+	e->scratch_ok = 1;
+	rf_pad(p2, 2);
+	rf_pad(p3, 3);
+	rf_pad(p4, 4);
+
+	/* the heads and the changes: the oldest head, and only a change newer than its own opponent's last head seen */
+	*SCRATCH_WORD(T_REMOTES) = 3;
+	*SCRATCH_WORD(T_REMOTE_HEAD) = 500;
+	*SCRATCH_WORD(T_REMOTE_CHANGED) = 500;
+	for (k = 1; k < 3; k++) {
+		*SCRATCH_WORD(T_MORE(k) + 16) = 500 - k;
+		*SCRATCH_WORD(T_MORE(k) + 20) = 490;
+	}
+	CHECK(remote_head() == 498);
+	remote_seen(e);
+	CHECK(e->head_seen == 498 && !remote_changed());	/* (500's change is known, though the oldest head is 498) */
+	*SCRATCH_WORD(T_MORE(2) + 16) = 499;
+	CHECK(!remote_changed() && !remote_seen(e) && e->head_seen == 499);	/* (come, the same as before it) */
+	*SCRATCH_WORD(T_MORE(1) + 20) = 500;
+	*SCRATCH_WORD(T_MORE(1) + 16) = 500;
+	CHECK(remote_changed() == 500 && e->head_seen == 499);
+	*SCRATCH_WORD(T_MORE(2) + 16) = REMOTE_GONE;	/* (left: waited for no more) */
+	*SCRATCH_WORD(T_MORE(2) + 20) = 0;
+	CHECK(remote_head() == 500 && remote_seen(e) == 500 && e->head_seen == 500 && !remote_changed());
+
+	/* a rollback's frame: each opponent's input to its own place in the answer, the frame final with all three */
+	rf_setup(1, L, L + 2, -1);
+	*(u8 *)(uintptr_t)(RF_RXB + RXB_OPNT_COUNT) = 3;
+	rf_be32(RF_RXB + RXB_OPNT_FRAME_NUMS + 4, (u32)L + 1);	/* (the second's for L + 1 is in the answer) */
+	rf_be32(RF_RXB + RXB_OPNT_FRAME_NUMS + 8, (u32)L - 1);
+	for (k = 1; k < 3; k++)
+		for (i = 0; i < REFRESH_N; i++)
+			SCRATCH_WORD(T_MORE(k) + 32 + i * 16)[0] = REFRESH_NONE;
+	seen()[0] = L;
+	seen()[1] = L + 1;
+	seen()[2] = L;
+	*(u32 *)(uintptr_t)(RF_ODB + ODB_FRAME) = (u32)L + 1;
+	memcpy(before, (void *)(uintptr_t)RF_RXB, RF_RXB_SIZE);
+	rf_put(L + 1, p2);
+	rb_refresh(e);
+	memcpy(before + RXB_OPNT_PREDICTED_INPUTS, p2, 12);
+	CHECK(!memcmp(before, (void *)(uintptr_t)RF_RXB, RF_RXB_SIZE) && rf()->exact == 1 && rf()->missing == 1 && rf()->own != L + 1);
+	CHECK(seen()[0] == L + 1 && e->head_seen == L);
+	rf_put_at(T_MORE(2) + 32 + ((u32)(L + 1) % REFRESH_N) * 16, T_MORE(2) + 4, L + 1, p3);
+	rb_refresh(e);
+	memcpy(before + RXB_OPNT_PREDICTED_INPUTS + 2 * one + PAD_REPORT_SIZE, p3, 12);	/* (its second frame past its newest) */
+	CHECK(!memcmp(before, (void *)(uintptr_t)RF_RXB, RF_RXB_SIZE) && rf()->own == L + 1 && e->head_seen == L + 1);
+	/* the second's next: past the answer, in its own ring */
+	*(u32 *)(uintptr_t)(RF_ODB + ODB_FRAME) = (u32)L + 2;
+	rf_put_at(T_MORE(1) + 32 + ((u32)(L + 2) % REFRESH_N) * 16, T_MORE(1) + 4, L + 2, p4);
+	rb_refresh(e);
+	memcpy(before + RXB_OPNT_PREDICTED_INPUTS + one, p4, 12);
+	CHECK(!memcmp(before, (void *)(uintptr_t)RF_RXB, RF_RXB_SIZE) && rf()->own == L + 1);
+
+	rf_rings(0);
+	*(u32 *)(uintptr_t)(SDA_BASE + OFST_R13_ODB_ADDR) = odb0;
+	*SCRATCH_WORD(T_REMOTES) = rem0;
+	*SCRATCH_WORD(T_REMOTE_CHANGED) = changed0;
+	*SCRATCH_WORD(T_REMOTE_HEAD) = head0;
+	printf("three opponents: %s\n", direct_fails ? "FAILED" : "ok");
+	return direct_fails != 0;
+}
+
 /* Early rollback's two decisions: when the waiting loop has Slippi renew a frame's pad at once (rb_idle), and when a
  * usual renewal puts its rollback off to the next frame's early one (er_put_off) */
 static int test_early(void)
@@ -1066,22 +1169,22 @@ static int test_early(void)
 	e->poll_cb = 1;
 	e->poll_us = 7000;
 	e->loop_us = 3500;
-	e->head_seen = 496;
+	seen()[0] = e->head_seen = 496;
 	*SCRATCH_WORD(T_REMOTE_CHANGED) = 498;
 	CHECK(er_put_off(e, 500) && e->er_off == 500);
 	CHECK(er_put_off(e, 501));	/* twice running at most, */
 	CHECK(!er_put_off(e, 502));
-	e->head_seen = 499;
+	seen()[0] = e->head_seen = 499;
 	*SCRATCH_WORD(T_REMOTE_CHANGED) = 500;
 	CHECK(er_put_off(e, 503));	/* and then again */
-	e->head_seen = 496;
+	seen()[0] = e->head_seen = 496;
 	*SCRATCH_WORD(T_REMOTE_CHANGED) = 498;
 	e->er_off = 0;
 	/* not when it fits: a light game's loops, or fewer of them */
 	e->loop_us = 2500;
 	CHECK(!er_put_off(e, 500));
 	e->loop_us = 3500;
-	e->head_seen = 497;
+	seen()[0] = e->head_seen = 497;
 	CHECK(!er_put_off(e, 500));
 	/* but 3 loops found 6 ms after the line (a read put off to the last rollback's end) do not */
 	e->in_poll = 0;
@@ -1089,7 +1192,7 @@ static int test_early(void)
 	CHECK(er_put_off(e, 500));
 	e->in_poll = 1;
 	e->er_off = 0;
-	e->head_seen = 496;
+	seen()[0] = e->head_seen = 496;
 	/* nothing changed, or only for frames not run yet: no rollback comes */
 	*SCRATCH_WORD(T_REMOTE_CHANGED) = 496;
 	CHECK(!er_put_off(e, 500));
@@ -1097,12 +1200,12 @@ static int test_early(void)
 	CHECK(!er_put_off(e, 500));
 	*SCRATCH_WORD(T_REMOTE_CHANGED) = 498;
 	/* at Slippi's limit; in the first seconds; switched off */
-	e->head_seen = 493;
+	seen()[0] = e->head_seen = 493;
 	CHECK(!er_put_off(e, 500));
-	e->head_seen = 494;
+	seen()[0] = e->head_seen = 494;
 	CHECK(er_put_off(e, 500));
 	e->er_off = 0;
-	e->head_seen = 496;
+	seen()[0] = e->head_seen = 496;
 	CHECK(!er_put_off(e, ER_FROM));
 	/* behind for a late frame, to be put level: the same */
 	e->direct_is = 1;
@@ -1113,7 +1216,7 @@ static int test_early(void)
 	e->er_off = 0;
 	/* behind to stay: a refresh more, 6 loops at 3.5 ms fit, and 8 ms after their line they do not */
 	e->direct_is = 8;
-	e->head_seen = 494;
+	seen()[0] = e->head_seen = 494;
 	CHECK(!er_put_off(e, 500));
 	e->in_poll = 0;
 	e->off_tb = (u32)timebase() - 8000 * 61;
@@ -1125,9 +1228,9 @@ static int test_early(void)
 	e->poll_us = 15000;	/* (POLL_ANSWER_BEFORE) */
 	CHECK(er_put_off(e, 500));
 	e->er_off = 0;
-	e->head_seen = 495;
+	seen()[0] = e->head_seen = 495;
 	CHECK(!er_put_off(e, 500));
-	e->head_seen = 496;
+	seen()[0] = e->head_seen = 496;
 	e->poll_us = 7000;
 	e->poll_cb = 0;
 	CHECK(!er_put_off(e, 500));
@@ -1150,7 +1253,7 @@ static int test_early(void)
 		e->er_tb = 0;
 		e->poll_cb = 1;
 		e->direct_is = k == 4 ? 1 : 5;
-		e->head_seen = k == 5 ? 498 : 496;
+		seen()[0] = e->head_seen = k == 5 ? 498 : 496;
 		*SCRATCH_WORD(T_REMOTE_CHANGED) = k == 6 ? 500 : k >= 12 ? 499 : 498;
 		/* (9: 3 ms before the read, 5 loops of 3.2 ms: no room, left for er_put_off; 10: 5 ms before it there is; 11: put
 		 * off the last two frames, so now, room or not) */
@@ -1158,7 +1261,7 @@ static int test_early(void)
 		e->er_off = k == 11 ? 499 : 0;
 		e->er_off_run = 2;
 		if (k >= 9)
-			e->head_seen = k == 12 ? 498 : 495;
+			seen()[0] = e->head_seen = k == 12 ? 498 : 495;
 		e->last_retrace_tb = (u32)timebase() - (k == 9 || k == 11 ? FIELD_US - 7000 - 3000 : k == 10 ? FIELD_US - 7000 - 5000 : k == 7 ? FIELD_US - 7000 - ER_LEAST_US + 100 : k == 8 ? FIELD_US - 7000 - ER_LEAST_US - 100 : 1000) * 61;
 		e->poll_tb = e->last_retrace_tb - 7000 * 61;
 		rb_idle(e);
@@ -1218,7 +1321,7 @@ static int test_refresh(void)
 	/* the answer's own frames, and frames past the rollback's end: nothing */
 	CHECK(rf_frame(e, L, L, NULL) && rf_frame(e, L, L - 2, NULL) && rf()->checked == 0);
 	CHECK(rf_frame(e, L, L + 4, NULL) && rf()->checked == 0);
-	/* the countdown, a game over, two opponents: nothing */
+	/* the countdown, a game over, two opponents where the kernel's words are one's: nothing */
 	CHECK(rf_frame(e, 40, 41, NULL) && rf()->checked == 0);
 	*(u8 *)(uintptr_t)(RF_ODB + ODB_IS_GAME_OVER) = 1;
 	CHECK(rf_frame(e, L, L + 1, NULL) && rf()->checked == 0);
@@ -1294,7 +1397,7 @@ static int test_refresh(void)
 
 	/* a rollback's frames wait for their inputs while there is time; the wait is none of the pass's work */
 	rf_setup(1, L, L + 2, -1);
-	e->head_seen = L;
+	seen()[0] = e->head_seen = L;
 	e->pass_start = e->pass_from = 5000;
 	e->input_waits = e->input_arrived = 0;
 	e->rerun_us = 2000;
@@ -1341,7 +1444,7 @@ static int test_refresh(void)
 		*SCRATCH_WORD(T_REMOTE_LATE) = 0;
 	}
 	rf_setup(1, L, L + 1, -1);
-	e->head_seen = L;
+	seen()[0] = e->head_seen = L;
 	rf_put_early(L + 1, p2);	/* (it is in: no wait, and no rollback to come for it) */
 	e->input_waits = 1;
 	e->wait_end = ((u32)timebase() + 2000 * 61) | 1;
@@ -1352,7 +1455,7 @@ static int test_refresh(void)
 	rf_setup(2, L, L - 5, -1);
 	*(u8 *)(uintptr_t)(RF_ODB + ODB_ROLLBACK_IS_ACTIVE) = 0;
 	*(u32 *)(uintptr_t)(RF_ODB + ODB_FRAME) = (u32)(L + 1);
-	e->head_seen = L;
+	seen()[0] = e->head_seen = L;
 	refresh_answer(e, L + 1);
 	CHECK(!rf()->exact && !rf()->newest && e->head_seen == L);
 	rf_put_early(L + 1, p2);
@@ -3619,6 +3722,8 @@ int main(int argc, char **argv)
 	if (test_direct())
 		return 1;
 	if (test_refresh())
+		return 1;
+	if (test_lobby())
 		return 1;
 	if (test_early())
 		return 1;

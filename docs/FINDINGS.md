@@ -962,7 +962,7 @@ numbers are the hard case.
 | No frame shown twice or late on the Wii | At 1 delay frame, by the probe: 0 in 88 games from 46 to 150 ms of ping on a steady line or with 20 ms of jitter (the day before still 2 a game at 150). With 1% loss and spikes of 60 to 120 ms, 3 to 5 a game (1.8.6 14 to 20). Pokemon Stadium's change of form: none in 78 |
 | A PC player gets the same game as against a PC | Yes, by the frames it runs again for each input its opponent changes: far fewer at 72 and 80 ms, within a few in a hundred of a PC's from 86 to 150, 0.05 more at 66 ms and on an unsteady connection. With Slippi's input suggestions on both sides the PC probably runs somewhat more again against a Wii than against a PC (1.10 and 1.00 at 86 ms, one run each; the first section above) |
 | No desyncs | None in test games. Two players' reports of a Teams desync are unexplained |
-| Teams and Party | Playable, without rollback: the Wii waits for inputs, at a delay set by the lobby's ping (4 frames at about 72 ms). Smooth, but a lot of delay |
+| Teams and Party | With rollback at 1 delay frame (`teams4`, 2026-12-29): the console's delay, 2 late pictures in 16 games at 60 and 73 ms of ping, 13 in 8 at 85, where one game stepped down 8 ms; the PCs roll back up to 0.8 of a frame deeper against the Wii than among themselves ([FOUR_PLAYERS.md](FOUR_PLAYERS.md)) |
 
 ## Open problems
 

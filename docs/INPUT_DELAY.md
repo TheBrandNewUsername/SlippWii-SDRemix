@@ -132,6 +132,14 @@ but not from the ears: at 1 delay frame the frame's work starts about 10 ms late
 than on a tournament console, at 2 about 26 ms, and the sound with it; picture and sound are
 that much closer together than offline. *[From the engine's timing; not measured yet.]*
 
+Since 1.10.0-beta.4 an online game's sounds start one block of the sound driver, 5 ms, sooner
+(`tools/ppc/early_sound.s`, from an idea and a first version by braxtonhall): the driver starts the
+sounds the game has asked for just before a block goes to the DSP, not just after. Measured in the
+console, 2026-12-31: from the game asking for a sound to its block going to the DSP, 7.5 ms on
+average before (2,614 sounds), 2.5 ms with it (3,244); the DSP never behind in either. By
+braxtonhall's recordings sound at 1 delay frame came about 12 ms later online than offline before:
+so about 7 ms now. *[The 12 is theirs; not measured here.]* Offline is untouched.
+
 On a PC the sound depends on the audio settings: Kadano measured Dolphin's default about 50 ms
 later than a console's, and close to it with WASAPI's exclusive mode.
 

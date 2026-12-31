@@ -1,6 +1,6 @@
 # Problem reports, sent from the Wii
 
-After a crash, a hang, a freeze or a desync, SlippWii can send the report the kernel saved on the card
+After a crash, a hang, a freeze, a desync or a connection lost in a game (not an opponent who quit), SlippWii can send the report the kernel saved on the card
 (`/slippwii/logs/`, [TROUBLESHOOTING.md](TROUBLESHOOTING.md)) straight to the developer. Since 1.10.0-beta.3.
 
 ## For the player
@@ -13,7 +13,8 @@ After a crash, a hang, a freeze or a desync, SlippWii can send the report the ke
 - **Your report code**, shown with both: five letters and digits, made once for the card (`slippwii/reports.txt`).
   Say it on Discord or in an issue and the reports can be found. It is made at random and says nothing about you.
 - **What is sent:** up to three reports (up to seven logs with *Send Logs Now*) and the end of `logs/reports.txt`, as
-  they are on the card: addresses and connect codes masked, never a name or the play key. Of a long log, its start
+  they are on the card: addresses and connect codes masked, never a name or the play key. A report's head also says what the game image is: whether the Slippi Launcher
+  knows it as a good one, and the first eight digits of its MD5. Of a long log, its start
   and its end.
 - Nothing is sent while Melee runs, nor on a start by another launcher that picks the game itself. Without a
   connection it gives up after about 15 seconds and tries at the next start.
@@ -50,3 +51,10 @@ Copy `functions/` and `public/` to a folder outside the repository, with a `wran
 (`pages_build_output_dir = "public"`) and binds a KV namespace as `REPORTS`. Set the secret `HASH_KEY` to random
 text (`wrangler pages secret put HASH_KEY`), and `DISCORD_WEBHOOK` for a line in a Discord channel for each
 report, if wanted. Then `wrangler pages deploy public`. The address is `REP_HOST` in `rep_core.h`.
+
+## Checked on the Wii (2026-12-30, before 1.10.0-beta.4)
+
+Bots, a fault switched on, players' settings, the file read back from the card at the next boot: a desync in the first of four
+quick games with no moment to write until the lobby ended (20261230-212302-L2), a 2 s freeze (20261230-212303), the crash
+path (20261230-212602) and a connection that died (20261230-213455-L2: "ended after 6923 ms without an opponent's input").
+Each file was whole, with its own lines and the image. The first try found the 744-byte file (20261230-210405-L2).

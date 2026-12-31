@@ -380,6 +380,17 @@ static void css(Bot *b, Pad *o)
 	u32 door = rd8(0x804D6CF5) <= 1 ? 0 : port;
 	if (b->scene_polls < 40)
 		return;
+#if defined(AP_STAGE_DPAD) && !defined(AP_RANKED)
+	/* (tools/css_delay/, the place its buttons have in every mode but Direct and Ranked: the hand on the plus
+	 * before the first game, on the minus before the second, one A) */
+	if (b->round < 2 && b->scene_polls < 160 && valid_ptr(cursor)) {
+		*(volatile u32 *)(cursor + 0x0C) = b->round ? 0xC174CCCDu : 0xC11B3333u;	/* -15.3, -9.7 */
+		*(volatile u32 *)(cursor + 0x10) = 0xC129999Au;	/* -10.6 */
+		if (b->scene_polls >= 100 && b->scene_polls < 102)
+			o->button = B_A;
+		return;
+	}
+#endif
 #ifndef AP_RANKED
 	if (b->team && b->step == 0 && valid_ptr(cursor) && team_now() && team_now() != (u32)b->team + 1) {
 		/* Slippi's team button (its InitTeamToggleButton.asm: the hand within x -23.5..-17.5,

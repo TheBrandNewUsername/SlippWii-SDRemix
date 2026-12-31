@@ -12,9 +12,10 @@
 #define MAX_FILES 32
 #define MAX_NAME 32	/* Melee's file names are short ("GameSetup_gui.dat") */
 /* The bootloader reads it in one DMA, of any length: Slippi's 58 KB, the optional codes, SD Remix's own and SlippWii's
- * online codes, 77 KB with everything on. (The game's memory starts after it: the audio heap, 512 KB, has to end below
- * 0x8071B000 for the rollback engine (add_audio_excludes); with 80 KB of codes it ends at 0x806F0D20.) */
-#define MAX_GCT 0x14000
+ * online codes, 82 KB with everything on. (The game's memory starts after it: the audio heap, 512 KB, has to end below
+ * 0x8071B000 for the rollback engine (add_audio_excludes); with 88 KB of codes it ends at 0x806F2D20.
+ * The engine looks for the codeset's end over the same length: codeset_bounds in tools/rollback/rollback.c.) */
+#define MAX_GCT 0x16000
 #define MAX_CODES 0x3000	/* SD Remix's own: 10184 bytes with all three on */
 #define MAX_OPTIONAL 0x900	/* Slippi Dolphin's optional codes and SlippWii's, all on, with the Screen setting's: 2160 bytes */
 

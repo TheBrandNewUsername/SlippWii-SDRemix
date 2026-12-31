@@ -63,6 +63,18 @@ static int file_name(const char *s)
 	return 0;
 }
 
+/* What the start asks about: crashes, stops, desyncs and lost connections. Not an opponent who quit, a search
+ * that failed or a slow read of the card. */
+static int is_problem(const char *verdict)
+{
+	static const char *const kinds[] = { "crash:", "hang:", "freeze:", "desync:", "lost: the connection ended", "dropped:", "never-started:" };
+	unsigned i;
+	for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+		if (starts(verdict, kinds[i]))
+			return 1;
+	return 0;
+}
+
 int rep_list(const char *text, uint32_t after, int problems, RepEntry *out, int max)
 {
 	int count = 0, i, n;
@@ -81,7 +93,7 @@ int rep_list(const char *text, uint32_t after, int problems, RepEntry *out, int 
 		memcpy(e.file, end + 1, (size_t)n);
 		e.file[n] = 0;
 		end += n + 2;
-		if (problems && !starts(end, "crash:") && !starts(end, "hang:") && !starts(end, "freeze:") && !starts(end, "desync:"))
+		if (problems && !is_problem(end))
 			continue;
 		/* newest first (the file's order is oldest first); this name's older report is gone */
 		for (i = 0; i < count && strcmp(out[i].file, e.file) != 0; i++)

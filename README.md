@@ -46,7 +46,7 @@ with and help improve the project.
 |---|---|
 | **Rollback netcode** | Yes, the way Slippi Dolphin does it. |
 | **Ranked**, **Unranked**, **Direct** | Work. Ranked plays and reports your sets to Slippi as Slippi Dolphin does, with your own Slippi account; whether your account can play Ranked is up to Slippi. |
-| **Teams**, **Party** | Work, with four players as on Slippi Dolphin. The Wii can't use rollback with four players, so in these modes your own inputs have extra delay, more on slower connections. Your opponents aren't affected. |
+| **Teams**, **Party** | Work, with four players as on Slippi Dolphin, with rollback and at your own *Delay Frames*. |
 | **SD Remix** | Direct, against a friend with the same "Slippi Rollback" build of the mod. See [`docs/SD_REMIX.md`](docs/SD_REMIX.md). |
 | Input delay | Set on the Wii, with the **Delay Frames** − / + buttons on the online character select screen. |
 | Rumble, ping display | Switches on the online character select screen. The ping shows in the top left corner during a game, as on Slippi Dolphin. |

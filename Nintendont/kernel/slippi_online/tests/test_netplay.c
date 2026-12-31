@@ -348,6 +348,36 @@ static void test_wait_pads(void)
 		CHECK_INT(np->pad_gaps, 0);
 		pad_ack(pad.frame);
 	}
+	/* three opponents: the second is the first to wait, and one that has left is not sent for */
+	selections();
+	np->remote_count = 3;
+	np->player_active[so_np_remote_player_idx(1)] = np->player_active[so_np_remote_player_idx(2)] = 1;
+	so_remote_pads_reset(&np->remote_pads[1]);
+	so_remote_pads_reset(&np->remote_pads[2]);
+	pads_sent = 0;
+	ticks(20000);
+	CHECK_INT(pads_sent, 0);
+	np->remote_pads[1].head_frame = 7;
+	ticks(4900);
+	CHECK_INT(pads_sent, 0);
+	ticks(300);
+	CHECK(pads_sent >= 1);
+	CHECK_INT(np->frozen_head, 1);
+	np->last_acked[0] = np->last_acked[1] = 1;
+	pads_sent = 0;
+	ticks(1000);
+	CHECK(pads_sent >= 8);	/* (the third has not acked it) */
+	np->player_active[so_np_remote_player_idx(2)] = 0;
+	pads_sent = 0;
+	ticks(3000);
+	CHECK_INT(pads_sent, 0);
+	ticks(1200);	/* (5 s on: one more, and no third) */
+	CHECK_INT(np->frozen_head, 2);
+	np->last_acked[0] = np->last_acked[1] = 2;
+	pads_sent = 0;
+	ticks(20000);
+	CHECK_INT(pads_sent, 0);
+	np->remote_count = 1;
 	so_np_stop();
 }
 

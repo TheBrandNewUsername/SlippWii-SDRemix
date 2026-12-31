@@ -123,11 +123,18 @@ extern u32 host_hot;			/* (the PC's test: where the DBAT maps it) */
 #else
 #define SCRATCH_WORD(off) ((volatile u32 *)(0xD0000000u | (RB_SCRATCH + (off))))
 #endif
-#define T_REMOTE_CHANGED (T_GAME_FRAMES + 16)	/* the newest frame whose input is not the one before it: the kernel keeps it */
+#define T_REMOTE_CHANGED (T_REFRESH + 20)	/* the newest frame whose input is not the one before it: the kernel keeps it */
 #define T_POLL_EARLY (T_GAME_FRAMES + 20)	/* how long before the retrace the pad is read, in microseconds (poll_early_on), and << 16 how much more in deep rollbacks: the kernel sets it */
 #define T_REMOTE_LATE 0x2FE48	/* how long after the read the opponent's inputs come lately, in microseconds (under 0: before it): the kernel keeps it, in T_REFRESH's first line */
 #define T_REFRESH 0x2FE40	/* the kernel's: mode, newest frame, T_REMOTE_LATE; at + 32, REFRESH_N x (frame, pad[12]); to 0x2FF60 */
-#define T_REMOTE_HEAD (T_GAME_FRAMES + 8)	/* the opponent's newest input frame: the kernel keeps it */
+#define T_REMOTE_HEAD (T_REFRESH + 16)	/* the opponent's newest input frame: the kernel keeps it */
+/* Teams and Party: how many opponents there are (0 or 1: one). The words above and T_REFRESH's ring are the first's; the
+ * others' (i, 1 or 2) are at the same places from T_MORE(i) on (so_netplay.c, on_pad). One that has left is at REMOTE_GONE:
+ * waited for no more. */
+#define T_REMOTES (T_REFRESH + 12)
+#define T_MORE(i) (0x2EB00 + ((u32)(i) - 1) * 0x120)	/* (to 0x2ED40) */
+#define REMOTE_GONE 0x7FFFFFFF
+#define T_SEEN 0x2ED40	/* the engine's own: each opponent's newest input at the last poll (head_seen is the oldest) */
 #define T_NET_LATE (T_GAME_FRAMES + 12)	/* the frame of the last poll that found a lag spike, either way (NET_GRACE; 0: none this game): the kernel sets it */
 #define T_PASS2 (T_GAME_FRAMES + 160)	/* uncached, in a line of its own (below), for the kernel (so_exi.c, echo_steer): what a pass with two or three frames run again (3 or 4 loops) takes at the
 					 * first timing step, in play: its mean in microseconds (of all so far, of the last 63 or so from the
@@ -145,12 +152,16 @@ extern u32 host_hot;			/* (the PC's test: where the DBAT maps it) */
  * one game in 50, 2026-11-21: the locked cache turned on twice, a machine check at the first capture.) */
 #define PASS2_FROM 84			/* (the countdown's frames are light) */
 #define PASS2_MOST 20000u		/* us: a pass that waited for the disc counts for no more */
+#if defined(RB_TRACE) && !defined(RB_PROF)
+#define RB_PROF 1	/* (the record has the profiler too) */
+#endif
 #define T_PROF 0x2B700			/* RB_TRACE: 256 x (address >> 8, samples): where rollback loops spend their time */
 #define T_POLL_HW (T_GAME_FRAMES + 104)	/* uncached: Hollywood's timer at the last pad read's interrupt, for the kernel's loop (so_exi_poll_due) */
 #define T_HANG_RING 0x2EA00		/* uncached: n, then 16 x (what << 24 | arg, timebase): the last moments, for a hang */
 #define T_HANG_DIAG (T_GAME_FRAMES + 64)	/* uncached, for the kernel's hang report: write faults, dar, srr0, pte, same, spurious, -, -, flushed; HID2 */
 #define T_LC_ON (T_GAME_FRAMES + 52)	/* 1: the locked cache is on (lc_begin): from a game's first use to its end */
 #define T_DIRECT (T_GAME_FRAMES + 28)	/* (its low byte) frames on the screen a refresh sooner (direct_track): 1 from the countdown if the last game's frames fit, 3 the same and only against an opponent already played, 2 always (tests); bit 8 a test's once (not read), bit 9 the first game against this opponent, bit 10 DIRECT_ANSWER_EARLY, bit 11 DIRECT_HOLD_1F: the kernel sets it (rollback_direct) */
+#define DIRECT_MULTI 0x1000u	/* its bit 12: more than one opponent (tests: so_exi.c, rollback_wanted) */
 #define T_SYNC_EARLY (T_GAME_FRAMES + 24)	/* 1: this side is behind, read the pad earlier (sync_early; << 16: how early at most, us): the kernel sets it */
 /* The OS's own: its dispatcher goes by these, whatever the hardware's mask says, so a retrace
  * pending when another interrupt comes would run otherwise */
@@ -436,7 +447,7 @@ u32 vi_shim_at(void);
 u32 dsi_stub_at(void);
 u32 dsi_tramp_at(void);
 u32 quiet_sites_at(void);
-#ifdef RB_TRACE
+#ifdef RB_PROF
 u32 dec_shim_at(void);
 #endif
 #define DSI_STUB_TRAMP 40	/* dsi_stub's lis/ori of dsi_tramp's address (glue.s) */
@@ -475,6 +486,12 @@ typedef struct {
 typedef char mem1_stat_fits[sizeof(Mem1Stat) <= (T_BASE - T_MEM1_STAT) ? 1 : -1];
 static Mem1Stat *m1s(void) { return (Mem1Stat *)t32(T_MEM1_STAT); }
 static u32 be32(const u8 *p) { return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3]; }
+/* How many opponents (T_REMOTES) */
+static u32 remotes(void)
+{
+	u32 n = *SCRATCH_WORD(T_REMOTES);
+	return n == 2 || n == 3 ? n : 1;
+}
 #ifdef RB_TRACE
 static void tr_event(u32 kind, u32 a, u32 b);
 #define TR(kind, a, b) tr_event(kind, a, b)
@@ -709,7 +726,7 @@ COLD static void codeset_bounds(u32 *lo, u32 *hi, u32 *ring)
 	*lo = *hi = *ring = 0;
 	if (at < 0x80400000u || at >= 0x81700000u || rd32(at) != 0x00D0C0DEu || rd32(at + 4) != 0x00D0C0DEu)
 		return;
-	end = at + 0x14000u;	/* (so_files.c: MAX_GCT) */
+	end = at + 0x16000u;	/* (so_files.c: MAX_GCT) */
 	while (at + off + 8 <= end) {
 		u32 w = rd32(at + off), v = rd32(at + off + 4), type = (w >> 24) & 0xFE;
 		if (w == UCF_PAD_BUFFER && v > 7 && rd32(at + off + 8) == 0x480000B1u)
@@ -1509,7 +1526,7 @@ static void hw_test(void)
 }
 #endif
 
-static u32 queued_alarms(u32 *out)
+COLD_PROBE static u32 queued_alarms(u32 *out)
 {
 	u32 a = rd32(ALARM_QUEUE), n = 0;
 	while (alarm_ok(a) && n < ALARMS_MAX) {
@@ -2468,14 +2485,20 @@ static void vd_report(Engine *e, s32 frame, u32 depth, u32 n, u32 thr)
  * for that frame). Returns the capture's index (load's k), or 0: then the state is lost, as on a miss. */
 COLD_PROBE static u32 sk_fall_back(Engine *e, s32 frame)
 {
-	u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR), rxb = rd32(odb + ODB_RXB_ADDR), k;
-	s32 before = frame - 1, head = (s32)rd32_bytes(rxb + RXB_OPNT_FRAME_NUMS);
+	u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR), rxb = rd32(odb + ODB_RXB_ADDR), k, n = rd8(rxb + RXB_OPNT_COUNT);
+	s32 before = frame - 1, head;
 	if (!rd8(odb + ODB_ROLLBACK_SHOULD_LOAD_STATE) || (s32)rd32(odb + ODB_SAVESTATE_FRAME) != frame ||
 	    (s32)rd32(odb + ODB_STABLE_SAVESTATE_FRAME) != frame ||
 	    (s32)rd32(odb + ODB_ROLLBACK_END_FRAME) - before + 1 > 2 * ROLLBACK_MAX_FRAME_COUNT ||
-	    rd8(rxb + RXB_OPNT_COUNT) != 1 || head < before || head - before >= ROLLBACK_MAX_FRAME_COUNT ||
+	    n < 1 || n > 3 ||
 	    (s32)rd32(odb + ODB_STABLE_FINALIZED_FRAME) > before)
 		return 0;
+	/* (each opponent's: one whose input for it was still to come would have had Slippi ask for that frame or one before) */
+	for (k = 0; k < n; k++) {
+		head = (s32)rd32_bytes(rxb + RXB_OPNT_FRAME_NUMS + k * 4);
+		if (head < before || head - before >= ROLLBACK_MAX_FRAME_COUNT)
+			return 0;
+	}
 	for (k = e->caps; k > 0; k--)
 		if (e->cap[(e->cap_first + k - 1) % CAPS].frame == before)
 			return k;
@@ -3027,7 +3050,7 @@ COLD void rb_dsi(Engine *e, u32 dar)
 	hang_mark(2, dar >> 8);
 }
 
-#if defined(RB_TRACE) && !defined(RB_HOST)
+#if defined(RB_PROF) && !defined(RB_HOST)
 /* The profiler (tests): a look at what runs every PROF_TICK_US in a game, from the decrementer (glue.s,
  * dec_shim). The OS's branch to its callback goes through the shim only between its alarms: never back
  * through the shim into the callback, which hung, every time (runs 20261107-1731..1737), while a tick that
@@ -3035,7 +3058,8 @@ COLD void rb_dsi(Engine *e, u32 dar)
  * and its timer goes off at once: its own handler runs, untouched, and sets its timer. The hook comes back
  * with the next VI interrupt. */
 #define PROF_TICK_US 200
-/* A sample: the interrupted instruction, while a rollback runs, by 256 bytes */
+/* A sample: the interrupted instruction, by 256 bytes, while a rollback runs (RB_TRACE) or all through a frame's
+ * work (--rollback-prof) */
 static void prof_sample(u32 pc)
 {
 	u32 *t = t32(T_PROF), key = pc >> 8, h = (key * 2654435761u) >> 24, k;
@@ -3065,7 +3089,12 @@ COLD_PROBE void rb_dec(Engine *e, void *context)
 {
 	u32 head = rd32(ALARM_QUEUE), odb = rd32(0x804DB6A0u + OFST_R13_ODB_ADDR);	/* (r13: SDA_BASE) */
 	(void)e;
+	(void)odb;
+#ifdef RB_TRACE
 	if (odb >= 0x80000000u && odb < 0x81800000u && rd8(odb + ODB_ROLLBACK_IS_ACTIVE))
+#else
+	if (e->busy && e->active && e->game_frames > 84)
+#endif
 		prof_sample(*(u32 *)((u8 *)context + 0x198));
 	if (head && alarm_fire(head) <= OS_SYSTEM_TIME()) {
 		write_code(DEC_BRANCH, branch_to(DEC_BRANCH, DEC_CALLBACK));
@@ -3151,7 +3180,7 @@ COLD static void wp_unhook(void)
 	if (!b->hooked)
 		return;
 	write_code(VECTOR_DSI, VECTOR_DSI_INSN);
-#ifdef RB_TRACE
+#ifdef RB_PROF
 	write_code(DEC_BRANCH, branch_to(DEC_BRANCH, DEC_CALLBACK));	/* (prof_on) */
 	b->dec_hooked = 0;
 #endif
@@ -3230,8 +3259,12 @@ COLD static void install(Engine *e, u32 wrapper)
  * sends it on, and keeps it: the renewal, when it comes, uses this same pad
  * (pad_shim), and the game goes on as ever. Its frame: the renewal's next one,
  * one past the rollback's end. Not in the first 2 s: the inputs are cleared until
- * the game's start, and the kernel may still make the game wait by time sync. */
+ * the game's start, and the kernel may still make the game wait by time sync. (Several opponents: from
+ * frame 81, as the inputs count from 78 less the delay on and the kernel's last wait is at 80. Such a game is level
+ * from its start, so its first rollbacks come as players start to move, each pad then 8 ms late: 9, 0 and
+ * 6 in three games, all by frame 116, 2026-12-29.) */
 #define EARLY_FROM 120
+#define EARLY_FROM_MULTI 80	/* (so_exi.c has both too) */
 
 static void clamp_stick(u8 *stick)
 {
@@ -3336,7 +3369,7 @@ COLD void rb_early_pad(Engine *e)
 	u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR);
 	s32 frame = (s32)rd32(odb + ODB_ROLLBACK_END_FRAME) + 1;
 	u8 *pad;
-	if (e->early_valid || frame <= EARLY_FROM)
+	if (e->early_valid || frame <= (*SCRATCH_WORD(T_DIRECT) & DIRECT_MULTI ? EARLY_FROM_MULTI : EARLY_FROM))
 		return;	/* (a second retrace in one rollback waits for its renewal) */
 	pad = pad_now(e->early_pad, odb);
 #ifdef RB_NEXT
@@ -3413,6 +3446,70 @@ COLD void rb_early_pad(Engine *e)
 #define PAD_QUEUE_NUM 0x804C1F78u	/* HSD_PadLibData.qnum: the queue's length (5) */
 #define MSR_EE 0x8000u
 
+/* What the opponents' inputs are up to (T_REMOTES: one opponent, or the 2 or 3 of Teams and Party). A frame needs the
+ * inputs of all, so the head is the oldest of their newest ones; a rollback comes when any of them has one newer than the
+ * last poll knew that isn't the one before it (T_REMOTE_CHANGED), so what a poll knew is kept for each (T_SEEN). */
+static s32 *seen(void) { return (s32 *)M2(RB_SCRATCH + T_SEEN); }
+
+/* A word of opponent `who`'s, `at` the first's */
+COLD __attribute__((noinline)) static s32 remote_word(u32 who, u32 at)
+{
+	return (s32)*SCRATCH_WORD(who ? T_MORE(who) + (at - T_REFRESH) : at);
+}
+
+COLD __attribute__((noinline)) static s32 remote_head(void)
+{
+	s32 head = REMOTE_GONE, h;
+	u32 i = remotes();
+	while (i--)
+		if ((h = remote_word(i, T_REMOTE_HEAD)) < head)
+			head = h;
+	return head;
+}
+
+/* The newest frame with a changed input that the last poll did not know; 0: none */
+COLD __attribute__((noinline)) static s32 remote_changed(void)
+{
+	s32 changed = 0, c;
+	u32 i = remotes();
+	while (i--)
+		if ((c = remote_word(i, T_REMOTE_CHANGED)) > seen()[i] && c > changed)
+			changed = c;
+	return changed;
+}
+
+COLD __attribute__((noinline)) static void seen_least(Engine *e)
+{
+	u32 i = remotes();
+	e->head_seen = REMOTE_GONE;
+	while (i--)
+		if (seen()[i] < e->head_seen)
+			e->head_seen = seen()[i];
+}
+
+/* The heads as they are now are what the game knows. Returns the newest changed frame it did not know, 0: no rollback
+ * comes. (The heads are read first: the kernel writes a changed word before the head that brings it.) */
+COLD __attribute__((noinline)) static s32 remote_seen(Engine *e)
+{
+	s32 head[3], changed;
+	u32 i;
+	for (i = 0; i < 3; i++)
+		head[i] = remote_word(i, T_REMOTE_HEAD);
+	changed = remote_changed();
+	for (i = 0; i < 3; i++)
+		seen()[i] = head[i];
+	seen_least(e);
+	return changed;
+}
+
+/* The game runs `frame` with opponent `who`'s own input: no rollback comes for that one (rb_idle) */
+static void remote_came(Engine *e, u32 who, s32 frame)
+{
+	if (seen()[who] == frame - 1)
+		seen()[who] = frame;
+	seen_least(e);
+}
+
 #ifdef RB_NEXT
 static int input_here(s32 frame);
 static void pass_waits(Engine *e, s32 most);
@@ -3467,7 +3564,9 @@ COLD __attribute__((noinline)) static u32 wait_cap(const Engine *e, u32 since, u
 }
 
 /* Early rollback's (rb_idle, below) */
-#define ER_FROM 90			/* frames: past the start's time sync (its last look at 80) and the countdown's skip (85): the first heavy seconds of play are where frames come up late */
+#define ER_FROM 90			/* frames: past the start's time sync (its last look at 80) and the countdown's skip (85): the first heavy seconds of play are where frames come up late.
+					 * 7 less with several opponents, whose lobby has no such skip: from play's first frame, 84 (85 ms of ping: the first
+					 * passes ran 4 frames each from the read on, 19 to 21 ms, 2026-12-29) */
 #define ER_LEAST_US 2500		/* no later than this before the read (a renewal's trip is about 1 ms) */
 #define ER_LOOK_US 200			/* how often the waiting loop looks */
 #define ER_ROOM_US 5000			/* and with the read's own time before the retrace (7 ms, at step 1 15), from the read to the
@@ -3485,7 +3584,7 @@ COLD __attribute__((noinline)) static u32 wait_cap(const Engine *e, u32 since, u
 #ifndef RB_HOST
 COLD __attribute__((noinline)) static s32 hold_for(const Engine *e, s32 frame, u32 since, s32 *next)
 {
-	s32 at = (s32)*SCRATCH_WORD(T_REMOTE_HEAD) + 1, come, room;
+	s32 at = remote_head() + 1, come, room;
 	*next = at;
 	if (!(*SCRATCH_WORD(T_INPUT_WAIT) & INPUT_WAIT_THROUGH) || !(*SCRATCH_WORD(T_INPUT_WAIT) & ER_ON) || !*SCRATCH_WORD(T_REFRESH) ||
 	    frame <= INPUT_WAIT_FROM || at >= frame || frame - at >= ROLLBACK_MAX_FRAME_COUNT || !(e->direct_is & 4))
@@ -3502,14 +3601,13 @@ COLD __attribute__((noinline)) static s32 hold_for(const Engine *e, s32 frame, u
 COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
 {
 	u32 most = *(volatile u32 *)(0xD0000000u | (RB_SCRATCH + T_INPUT_WAIT));
-	const volatile u32 *head = (const volatile u32 *)(0xD0000000u | (RB_SCRATCH + T_REMOTE_HEAD));
 	s32 frame = (s32)be32(b0 + TXB_FRAME);
 	u8 raw[TXB_SIZE + 32];
 	u8 *buf = (u8 *)(((__UINTPTR_TYPE__)raw + 31) & ~(__UINTPTR_TYPE__)31);
 	u32 t0, ticks, msr, mask, zone = 0xFFFFFFFFu, rt = 0, through = most & INPUT_WAIT_THROUGH;
-	s32 seen = e->head_seen, want = frame, hold = 0;
+	s32 want = frame, hold = 0;
 	int i, past;
-	e->head_seen = (s32)*head;
+	s32 due = e->er_off == frame ? 1 : remote_seen(e);	/* (put off, er_put_off: known no sooner than it is run) */
 	e->wait_end = 0;
 	{	/* (the kernel's word: written at its last poll, so the frame before this one while the pads stay unacked) */
 		s32 late = (s32)*SCRATCH_WORD(T_NET_LATE);
@@ -3521,7 +3619,7 @@ COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
 			e->net_frame = (u16)e->game_frames;	/* (a network event: direct_track) */
 	}
 	/* A rollback comes: its answer now, and its frames wait for their inputs as they come round (refresh_wait) */
-	if ((s32)*SCRATCH_WORD(T_REMOTE_CHANGED) > seen || frame == e->er_frame) {
+	if (due || frame == e->er_frame) {
 		if (through && frame > INPUT_WAIT_FROM && e->poll_cb && (e->in_poll || frame == e->er_frame))
 			pass_waits(e, (s32)(most & ~(INPUT_WAIT_THROUGH | ER_ON | SK_ON | SK_ADAPT)));
 		return;
@@ -3539,8 +3637,8 @@ COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
 	}
 	most &= ~(INPUT_WAIT_THROUGH | ER_ON | SK_ON | SK_ADAPT);
 	if (!most || e->busy || rd8(PAD_QUEUE_COUNT) || frame <= INPUT_WAIT_FROM || frame == e->early_frame || frame == e->er_frame ||
-	    (s32)*head >= frame ||
-	    ((s32)*head < frame - 1 && hold <= 0))
+	    remote_head() >= frame ||
+	    (remote_head() < frame - 1 && hold <= 0))
 		return;
 #ifdef RB_NEXT
 	if (hold <= 0) {
@@ -3548,12 +3646,14 @@ COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
 		 * Peach pulled a turnip, its Game & Watch judged or its Luigi misfired spent the opponent's random
 		 * bits, which were predicted; it is run again when that input comes, whatever the input. The changed
 		 * word cannot know: rollback passes after a wait came only in those three characters' games, 7 in 6
-		 * games at 70 ms (b139). (The one opponent's predictions: the wait is for one opponent only.) */
-		u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR), i = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_READ_IDXS);
-		u32 n, end = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_WRITE_IDXS);
-		for (n = 0; i != end && n < PREDICTED_INPUTS_COUNT; n++, i = i + 1 < PREDICTED_INPUTS_COUNT ? i + 1 : 0)
-			if (rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS + i * PAD_REPORT_SIZE + PAD_RNG_ROLLBACK_MARKER))
-				return;
+		 * games at 70 ms (b139). */
+		u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR), k = 0;
+		do {
+			u32 i = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_READ_IDXS + k), n, end = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_WRITE_IDXS + k);
+			for (n = 0; i != end && n < PREDICTED_INPUTS_COUNT; n++, i = i + 1 < PREDICTED_INPUTS_COUNT ? i + 1 : 0)
+				if (rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS + (k * PREDICTED_INPUTS_COUNT + i) * PAD_REPORT_SIZE + PAD_RNG_ROLLBACK_MARKER))
+					return;
+		} while (++k < remotes());
 	}
 #endif
 	/* No time for one, or the opponent's inputs come later than it can last: the pad goes with the poll, one trip and not
@@ -3607,18 +3707,18 @@ COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
 	irq_restore(msr | MSR_EE);
 	do
 		ticks = (u32)timebase() - t0;
-	while (((s32)*head < want && ticks < most) ||
+	while ((remote_head() < want && ticks < most) ||
 	       (ticks >= zone && *(volatile u32 *)&e->last_retrace_tb == rt && ticks < most + 5000 * 61));
 	irq_restore(msr);
 	if (!(mask & OS_INTERRUPTMASK_PI_VI))
 		OS_UNMASK_INTERRUPTS(OS_INTERRUPTMASK_PI_VI);
 	set_dec(0x100);	/* soon: the OS looks at the alarm queue's head again, sets its timer */
 	e->input_waits++;
-	e->head_seen = (s32)*head;	/* (an input that came for this poll is not predicted) */
-	e->input_arrived += (s32)*head >= want || input_here(want);	/* (the second: refresh_answer puts it in, or rb_refresh) */
+	remote_seen(e);	/* (an input that came for this poll is not predicted) */
+	e->input_arrived += e->head_seen >= want || input_here(want);	/* (the second: refresh_answer puts it in, or rb_refresh) */
 	e->input_wait_ticks += ticks;
 	if (ticks > 4000 * 61)
-		TR(8, (s32)*head >= frame, ticks / 61);
+		TR(8, remote_head() >= frame, ticks / 61);
 }
 
 #endif
@@ -3650,10 +3750,19 @@ COLD_PROBE static void input_wait(Engine *e, const u8 *b0)
  * Slippi's limit, and not more than twice running. (Once was not enough: 6 loops at a read end 6 ms before the read
  * after the next one's, so with only the one between put off there was no idle time to renew early in, and a heavy
  * game at 150 ms went on like that, each second frame's 6 loops at its read: J1226-122.) */
-static int er_no_room(const Engine *e, s32 frame, s32 early)
+static int multi(void)
+{
+	return (*SCRATCH_WORD(T_DIRECT) & DIRECT_MULTI) != 0;
+}
+
+/* With several opponents a rollback put off once is renewed early as soon as there is idle time, room or not: their frame
+ * run again takes 4 to 5 ms, not 2 to 3, and one put off twice came back as 5 or 6 loops, 23 to 25 ms (85 ms of ping,
+ * 2026-12-29). Twice only at a read, where no idle time came before it: once alone, 4 loops at every second read, 21 ms
+ * each and the frame between done just before the next, went on for a second and more on Final Destination. */
+COLD __attribute__((noinline)) static int er_no_room(const Engine *e, s32 frame, s32 early)
 {
 	s32 loops = frame - e->head_seen;
-	return loops * (s32)e->loop_us >= ER_ROOM_US + e->poll_us + early && loops < ROLLBACK_MAX_FRAME_COUNT && (e->er_off != frame - 1 || e->er_off_run < 2);
+	return loops * (s32)e->loop_us >= ER_ROOM_US + e->poll_us + early && loops < ROLLBACK_MAX_FRAME_COUNT && (e->er_off != frame - 1 || e->er_off_run < 2 - (early > 0 && multi()));
 }
 
 COLD void rb_idle(Engine *e)
@@ -3672,15 +3781,15 @@ COLD void rb_idle(Engine *e)
 	/* (after the retrace that follows the last poll: in the refresh of the read it stands in for) */
 	/* (and only with the game level, its last frame up at the retrace after its poll's: a game a refresh
 	 * behind would have its frames shown a refresh sooner) */
-	if (frame <= ER_FROM || !(e->direct_is & 4) || rd8(odb + ODB_ROLLBACK_IS_ACTIVE) ||
+	if (frame <= ER_FROM - 7 * multi() || !(e->direct_is & 4) || rd8(odb + ODB_ROLLBACK_IS_ACTIVE) ||
 	    rd8(odb + ODB_SHOULD_FORCE_PAD_RENEW) || (s32)(e->last_retrace_tb - e->poll_tb) <= 0)
 		return;
 	since = (now - e->last_retrace_tb) / 61;
 	read_at = FIELD_US > e->poll_us ? FIELD_US - e->poll_us : 0;
 	if (since + ER_LEAST_US >= read_at)
 		return;
-	changed = (s32)*SCRATCH_WORD(T_REMOTE_CHANGED);
-	if (changed <= e->head_seen || changed >= frame)
+	changed = remote_changed();
+	if (!changed || changed >= frame)
 		return;	/* (nothing new that the frames run did not have; or only for frames not run yet) */
 	if (er_no_room(e, frame, (s32)(read_at - since)))
 		return;	/* (at the read er_put_off puts it off) */
@@ -3700,9 +3809,9 @@ COLD void rb_idle(Engine *e)
  * (direct_track), has no refresh more here: it is to catch up. */
 COLD static int er_put_off(Engine *e, s32 frame)
 {
-	s32 changed = (s32)*SCRATCH_WORD(T_REMOTE_CHANGED), room = 0;
+	s32 changed = remote_changed(), room = 0;
 	/* (poll_cb: with Melee's own reads, at the retrace, there is no line to count from) */
-	if (!(*SCRATCH_WORD(T_INPUT_WAIT) & ER_ON) || !e->poll_cb || frame <= ER_FROM || changed <= e->head_seen || changed >= frame)
+	if (!(*SCRATCH_WORD(T_INPUT_WAIT) & ER_ON) || !e->poll_cb || frame <= ER_FROM - 7 * multi() || !changed || changed >= frame)
 		return 0;
 	if (!(e->direct_is & (1 | 4 | DIRECT_RELEVEL)))	/* (a refresh behind to stay) */
 		room = FIELD_US;
@@ -3924,19 +4033,23 @@ static int refresh_at(u32 t, s32 frame, u32 *w, int *torn)
 	return 0;
 }
 
-/* `frame`'s input into w: 1 from the queue's ring, 2 from the receive thread's, 0 none */
-static int refresh_pad(s32 frame, u32 *w, int *torn)
+/* Opponent `who`'s input for `frame` into w: 1 from the queue's ring, 2 from the receive thread's (the one opponent's
+ * only), 0 none */
+static int refresh_pad(u32 who, s32 frame, u32 *w, int *torn)
 {
-	if (refresh_at(T_REFRESH + 32 + ((u32)frame % REFRESH_N) * 16, frame, w, torn))
+	if (refresh_at((who ? T_MORE(who) : T_REFRESH) + 32 + ((u32)frame % REFRESH_N) * 16, frame, w, torn))
 		return 1;
-	return refresh_at(T_EARLY + ((u32)frame % EARLY_N) * 16, frame, w, torn) << 1;
+	return who ? 0 : refresh_at(T_EARLY + ((u32)frame % EARLY_N) * 16, frame, w, torn) << 1;
 }
 
+/* `frame`'s input is in, every opponent's */
 COLD __attribute__((noinline)) static int input_here(s32 frame)
 {
 	u32 w[3];
 	int torn;
-	return refresh_pad(frame, w, &torn);
+	if (remotes() > 1)
+		return remote_head() >= frame;	/* (each was in its ring before that) */
+	return refresh_pad(0, frame, w, &torn);
 }
 
 /* At a poll with a rollback to come (input_wait), at the pad's read or renewed early: when its new frame is to begin at the
@@ -4026,15 +4139,68 @@ COLD __attribute__((noinline)) static void refresh_answer(Engine *e, s32 frame)
 {
 	u32 odb = rd32(SDA_BASE + OFST_R13_ODB_ADDR);
 	if (frame && e->scratch_ok && *SCRATCH_WORD(T_REFRESH) && odb >= 0x80000000u && odb < 0x81800000u &&
-	    !rd8(odb + ODB_ROLLBACK_IS_ACTIVE) && input_here(frame))
+	    !rd8(odb + ODB_ROLLBACK_IS_ACTIVE) && (remotes() > 1 || input_here(frame)))
 		refresh_frame(e, odb, rd32(odb + ODB_RXB_ADDR), frame, 1);
+}
+
+/* Opponent `who`'s part: 1, the frame runs with its own input */
+COLD_PROBE __attribute__((noinline)) static int refresh_one(Engine *e, u32 rxb, u32 who, s32 frame, u32 mode)
+{
+	u32 slot, w[3], i, first = rxb + RXB_OPNT_INPUTS + who * ROLLBACK_MAX_FRAME_COUNT * PAD_REPORT_SIZE;
+	s32 latest, newest, early, k;
+	int torn = 0, own = 0, same = 1, got;
+	Rf *c = rf();
+	latest = (s32)rd32_bytes(rxb + RXB_OPNT_FRAME_NUMS + who * 4);
+	k = frame - latest - 1;
+	if (k < 0)
+		return 1;	/* (the answer has this frame's input) */
+	c->checked++;
+	if (k >= ROLLBACK_MAX_FRAME_COUNT) {
+		c->out++;	/* (section 10 predicts with the newest input itself: nothing here is this frame's alone) */
+		return 0;
+	}
+	slot = rxb + RXB_OPNT_PREDICTED_INPUTS + (who * ROLLBACK_MAX_FRAME_COUNT + (u32)k) * PAD_REPORT_SIZE;
+	newest = remote_word(who, T_REFRESH + 4);
+	early = who ? (s32)REFRESH_NONE : (s32)*SCRATCH_WORD(T_EARLY_HEAD);
+	if (early > newest && early < frame)	/* (REFRESH_NONE is the lowest s32; one past this frame without
+						 * it among its EARLY_N: the queue's newest, as without that ring) */
+		newest = early;
+	if ((got = refresh_pad(who, frame, w, &torn))) {
+		own = 1;
+		c->exact++;
+		remote_came(e, who, frame);
+	} else if (mode >= 2 && newest > latest && newest < frame && (got = refresh_pad(who, newest, w, &torn))) {
+		for (i = 0; i < PAD_REPORT_SIZE; i++)	/* (an input suggestion is newer than any input: kept) */
+			if (rd8(slot + i) != rd8(first + i))
+				return 0;
+	} else {
+		c->torn += torn;
+		c->missing += !torn;
+		return 0;
+	}
+	for (i = 0; i < PAD_REPORT_SIZE; i++) {
+		u8 b = (u8)(w[i / 4] >> (24 - 8 * (i & 3)));
+		if (i < 8 && rd8(slot + i) != b)	/* (the inputs: the random bits after them differ as a rule) */
+			same = 0;
+		*(volatile u8 *)(slot + i) = b;
+	}
+	store_lines(slot & ~31u, 2);	/* (before any DMA of the next answer into it) */
+	c->early += got >> 1;
+	if (same)
+		return own;
+	if (own)
+		c->changed++;
+	else
+		c->newest++;
+	if (!c->hi)
+		c->lo = frame;
+	c->hi = frame;
+	return own;
 }
 
 COLD_PROBE __attribute__((noinline)) static void refresh_frame(Engine *e, u32 odb, u32 rxb, s32 frame, u32 mode)
 {
-	u32 slot, w[3], i;
-	s32 latest, newest, early, k;
-	int torn = 0, own = 0, same = 1, got;
+	u32 who, n = rd8(rxb + RXB_OPNT_COUNT), own = 0, was;
 	Rf *c = rf();
 	if (c->loads != e->loads) {	/* (a rollback since the last: did it go back to a frame a refresh changed?) */
 		c->loads = e->loads;
@@ -4046,56 +4212,16 @@ COLD_PROBE __attribute__((noinline)) static void refresh_frame(Engine *e, u32 od
 	if ((frame > (s32)rd32(odb + ODB_ROLLBACK_END_FRAME) && rd8(odb + ODB_ROLLBACK_IS_ACTIVE)) ||
 	    frame < START_SYNC_FRAME - (s32)rd8(odb + ODB_DELAY_FRAMES) || rd8(odb + ODB_IS_GAME_OVER))
 		return;
-	latest = (s32)rd32_bytes(rxb + RXB_OPNT_FRAME_NUMS);
-	k = frame - latest - 1;
-	if (rd8(rxb + RXB_OPNT_COUNT) != 1 || k < 0)
-		return;	/* (the answer has this frame's input) */
-	c->checked++;
-	if (k >= ROLLBACK_MAX_FRAME_COUNT) {
-		c->out++;	/* (section 10 predicts with the newest input itself: nothing here is this frame's alone) */
+	if (n != remotes())
 		return;
+	was = c->exact;
+	for (who = 0; who < n; who++)
+		own += refresh_one(e, rxb, who, frame, mode);
+	/* (from either ring: an early input is the opponent's own pad too; were it wrong, sk_fall_back restores) */
+	if (own == n && c->exact != was) {	/* (changed or not: the frame's predictions are its inputs; sk_final) */
+		c->own = frame;
+		c->own_loads = e->loads;
 	}
-	slot = rxb + RXB_OPNT_PREDICTED_INPUTS + (u32)k * PAD_REPORT_SIZE;
-	newest = (s32)*SCRATCH_WORD(T_REFRESH + 4);
-	early = (s32)*SCRATCH_WORD(T_EARLY_HEAD);
-	if (early > newest && early < frame)	/* (REFRESH_NONE is the lowest s32; one past this frame without
-						 * it among its EARLY_N: the queue's newest, as without that ring) */
-		newest = early;
-	if ((got = refresh_pad(frame, w, &torn))) {
-		own = 1;
-		c->exact++;
-		{	/* (from either ring: an early input is the opponent's own pad too; were it wrong, sk_fall_back restores) */
-			c->own = frame;	/* (changed or not: the frame's prediction is its input; sk_final) */
-			c->own_loads = e->loads;
-			if (e->head_seen == frame - 1)	/* (the game has it: no rollback comes for it, rb_idle) */
-				e->head_seen = frame;
-		}
-	} else if (mode >= 2 && newest > latest && newest < frame && (got = refresh_pad(newest, w, &torn))) {
-		for (i = 0; i < PAD_REPORT_SIZE; i++)	/* (an input suggestion is newer than any input: kept) */
-			if (rd8(slot + i) != rd8(rxb + RXB_OPNT_INPUTS + i))
-				return;
-	} else {
-		c->torn += torn;
-		c->missing += !torn;
-		return;
-	}
-	for (i = 0; i < PAD_REPORT_SIZE; i++) {
-		u8 b = (u8)(w[i / 4] >> (24 - 8 * (i & 3)));
-		if (i < 8 && rd8(slot + i) != b)	/* (the inputs: the random bits after them differ as a rule) */
-			same = 0;
-		*(volatile u8 *)(slot + i) = b;
-	}
-	store_lines(slot & ~31u, 2);	/* (before any DMA of the next answer into it) */
-	c->early += got >> 1;
-	if (same)
-		return;
-	if (own)
-		c->changed++;
-	else
-		c->newest++;
-	if (!c->hi)
-		c->lo = frame;
-	c->hi = frame;
 }
 
 /* skip_capture, at X+1's capture in a pass of 3 loops: 1 if X+1's input is final, so Slippi will not ask for
@@ -4106,12 +4232,17 @@ COLD_PROBE __attribute__((noinline)) static void refresh_frame(Engine *e, u32 od
  * one before the opponent's write index. */
 static int sk_final(Engine *e, u32 odb, s32 frame)
 {
-	u32 i;
+	u32 i, k = 0;
 	if (!e->scratch_ok || rf()->own != frame || rf()->own_loads != e->loads)
 		return 0;
-	i = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_WRITE_IDXS);
-	i = (i ? i : PREDICTED_INPUTS_COUNT) - 1;
-	return i < PREDICTED_INPUTS_COUNT && !rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS + i * PAD_REPORT_SIZE + PAD_RNG_ROLLBACK_MARKER);
+	do {	/* (several opponents: one whose input the answer had is looked at by its last prediction, marked or not) */
+		i = rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS_WRITE_IDXS + k);
+		i = (i ? i : PREDICTED_INPUTS_COUNT) - 1;
+		if (i >= PREDICTED_INPUTS_COUNT ||
+		    rd8(odb + ODB_ROLLBACK_PREDICTED_INPUTS + (k * PREDICTED_INPUTS_COUNT + i) * PAD_REPORT_SIZE + PAD_RNG_ROLLBACK_MARKER))
+			return 0;
+	} while (++k < remotes());
+	return 1;
 }
 /* (skip_capture, a pass of 4 loops or more: the frame before `frame` ran with its own input in this rollback) */
 static int sk_own_before(Engine *e, s32 frame)
@@ -4128,7 +4259,7 @@ COLD __attribute__((noinline)) static int sk_prev_matched(Engine *e, u32 odb, s3
 	u32 i, slot, w[3], p0, p1;
 	u8 a6, p6, a7, p7;
 	int torn = 0;
-	if (!e->scratch_ok || !*SCRATCH_WORD(T_REFRESH) || rd8(odb + ODB_IS_GAME_OVER))
+	if (!e->scratch_ok || !*SCRATCH_WORD(T_REFRESH) || remotes() > 1 || rd8(odb + ODB_IS_GAME_OVER))
 		return 0;
 	if ((u32)((u32)timebase() - e->pass_start) > SK_KEEP_US * 61u)
 		return 0;
@@ -4139,7 +4270,7 @@ COLD __attribute__((noinline)) static int sk_prev_matched(Engine *e, u32 odb, s3
 	slot = odb + ODB_ROLLBACK_PREDICTED_INPUTS + i * PAD_REPORT_SIZE;
 	if (rd8(slot + PAD_RNG_ROLLBACK_MARKER))
 		return 0;
-	if (!refresh_pad(frame - 1, w, &torn) || torn)
+	if (!refresh_pad(0, frame - 1, w, &torn) || torn)
 		return 0;
 	p0 = rd32_bytes(slot);
 	if ((w[0] ^ p0) & 0x1F7FFFFFu)
@@ -4230,6 +4361,8 @@ static int sk_prev_matched(Engine *e, u32 odb, s32 frame)
 #define DIRECT_HOLD_1F 0x800u		/* the kernel's word, bit 11: hold 1 refresh at poll_early_on (f40) */
 #define DIRECT_STEP_WINDOW 600	/* frames: a second frame late within this of the last skip is a step down */
 #define DIRECT_STEP_RAMP 30	/* frames behind, after a step down, while the pad's read moves 8 ms earlier */
+#define DIRECT_MULTI_EVERY 300	/* frames: with several opponents (DIRECT_MULTI) no game goes a refresh behind to its end (Stadium: two
+				 * frames late in the first second of play did it); at step 1 a skip in play at most every so many */
 #define DIRECT_EXCUSED 0xFFFFu	/* direct_run, from a late frame that counts for nothing to its recovery: that starts no
 				 * DIRECT_STEP_WINDOW either, the excuse over by then or not */
 #define DIRECT_RETRY 0x20u	/* direct_is: a run ended in the countdown, to be tried once more at DIRECT_SETTLED. (By
@@ -4274,6 +4407,17 @@ static void direct_log(Engine *e, u32 what)
 }
 #else
 #define direct_log(e, what) ((void)0)
+#endif
+
+/* tests (build_online_boot.py --late-at): the first eight of direct_overruns: the frame << 12 | the refresh's loops << 8 |
+ * its work in 128 us, in T_DIRECT_LOG's place */
+#define T_LATE_AT (T_PROF + 0x700)
+/* and the passes of play's first LATE_PASSES frames, from 84 on, for the kernel to log at the game's end (so_exi.c,
+ * say_first_passes): when each began, its pad's read, its end, its loops */
+#define T_LATE_PASSES T_PROF
+#define LATE_PASSES 108
+#if defined(RB_LATE_AT) && defined(RB_DIRECT_LOG)
+#error --late-at and --latency use the same place
 #endif
 
 COLD_PROBE static void direct_track(Engine *e)
@@ -4347,6 +4491,12 @@ COLD_PROBE static void direct_track(Engine *e)
 	}
 	if ((e->direct_is & 1) && mode != 2) {	/* a run level has ended */
 		direct_log(e, 1);
+#ifdef RB_LATE_AT
+		if (e->direct_overruns < 8) {
+			u32 *l = t32(T_LATE_AT) + e->direct_overruns;
+			l[0] = e->game_frames << 12 | e->pass_loops << 8 | ((u32)timebase() - e->pass_start) / (61 * 128);
+		}
+#endif
 		if (e->direct_overruns < 0xFF)
 			e->direct_overruns++;
 		e->direct_is &= 0xE;
@@ -4367,6 +4517,9 @@ COLD_PROBE static void direct_track(Engine *e)
 			if ((e->direct_step & 3) == 0) {
 				e->direct_step++;
 				e->direct_hold = DIRECT_STEP_RAMP;
+			} else if (*SCRATCH_WORD(T_DIRECT) & DIRECT_MULTI) {
+				if (e->direct_run < DIRECT_MULTI_EVERY)
+					e->direct_hold = (u16)(DIRECT_MULTI_EVERY - e->direct_run);
 			} else {
 				e->direct_step = (u8)((e->direct_step & 0xF0) | 2);
 				e->direct_is |= 8;	/* behind to the game's end */
@@ -4850,7 +5003,7 @@ COLD_PROBE void rb_vi_interrupt(Engine *e, s32 exception, void *context)
 {
 	TS('V');
 	hang_mark(8, *(volatile u16 *)0xCC00202Cu);
-#if defined(RB_TRACE) && !defined(RB_HOST)
+#if defined(RB_PROF) && !defined(RB_HOST)
 	if (!wp()->dec_hooked)
 		prof_on();
 #endif
@@ -4905,7 +5058,7 @@ COLD_PROBE void rb_vi_interrupt(Engine *e, s32 exception, void *context)
  * savestates, or a load would already put it back, at whatever moment it comes. A read's line
  * interrupt waiting too means the poll is due, which can't run in here: then nothing goes through,
  * as the OS's retrace handler would clear that interrupt. */
-static void video_through(Engine *e)
+COLD_PROBE static void video_through(Engine *e)
 {
 	u32 cause = *PI_CAUSE & *PI_MASK & (PI_VI | PI_PE_TOKEN | PI_PE_FINISH);
 	void *context;
@@ -5732,13 +5885,11 @@ int rb_exi(Engine *e, u8 *buf, int len, int mode)
 						e->pq_full++;
 				}
 				{
-					s32 frame = (s32)be32(buf + TXB_FRAME), seen = e->head_seen;
+					s32 frame = (s32)be32(buf + TXB_FRAME);
 					int off = frame != e->er_frame && er_put_off(e, frame);
 					input_wait(e, buf);
-					if (off) {
-						e->head_seen = seen;
+					if (off)
 						buf[TXB_DELAY] |= ER_OFF;
-					}
 				}
 				e->busy = 1;	/* until this poll's frame is done */
 				if ((s32)be32(buf + TXB_FRAME) == e->er_frame && e->er_frame) {
@@ -5908,7 +6059,7 @@ COLD static void reset(Engine *e)
 			e->pass_n[i] = e->pass_us[i] = e->pass_over[i] = 0;
 		for (i = 0; i < 3; i++)
 			e->exi_n[i] = e->exi_us[i] = 0;
-		e->input_waits = e->input_arrived = e->input_wait_ticks = e->busy = e->head_seen = 0;
+		e->input_waits = e->input_arrived = e->input_wait_ticks = e->busy = e->head_seen = seen()[0] = seen()[1] = seen()[2] = 0;
 		e->early_frame = 0;
 		e->er_frame = e->er_off = 0;
 		e->loop_us = e->rerun_us = 3500;	/* (a game's first passes are its slowest) */
@@ -5974,6 +6125,15 @@ COLD_PROBE static void count_frame(Engine *e)
 				e->pass_peak--;
 		}
 		e->pass_over[k] += busy > 16683;
+#ifdef RB_LATE_AT
+		if (e->game_frames - 84u < LATE_PASSES) {
+			volatile u32 *w = SCRATCH_WORD(T_LATE_PASSES) + (e->game_frames - 84) * 4;
+			w[0] = e->pass_from;
+			w[1] = e->pass_start;
+			w[2] = e->end_tb;
+			w[3] = e->pass_loops;
+		}
+#endif
 #ifndef RB_HOST
 		if (e->direct_step & 3) {
 			*SCRATCH_WORD(T_PASS2) = 0xFFFF;
@@ -6158,10 +6318,10 @@ COLD static void report(Engine *e)
 			say();
 		}
 #endif
-#ifdef RB_TRACE
-		{	/* the profiler (rb_dec): the 24 busiest 256-byte pieces of code in rollbacks, 6 a line */
+#ifdef RB_PROF
+		{	/* the profiler (rb_dec): the 72 busiest 256-byte pieces of code, 6 a line */
 			u32 *t = t32(T_PROF), line, k2, best, bi;
-			for (line = 0; line < 4; line++) {
+			for (line = 0; line < 12; line++) {
 				out_rb('f' << 8);
 				out_b();
 				for (k2 = 0; k2 < 6; k2++) {
@@ -6220,6 +6380,18 @@ COLD static void report(Engine *e)
 		put_su('/', e->direct_step >> 4);	/* (direct_track's step: began, ended) */
 		put_u(e->direct_step & 15);
 		say();
+#ifdef RB_LATE_AT
+		{	/* "rb la <what> ...", hex: when the first runs level ended (T_LATE_AT) */
+			int i;
+			out_rb(('l' << 8) | 'a');
+			for (i = 0; i < 8 && i < e->direct_overruns; i++)
+			{
+				put_c(' ');
+				put_x(t32(T_LATE_AT)[i]);
+			}
+			say();
+		}
+#endif
 #if defined(RB_NEXT) && !defined(RB_DIRECT_LOG)
 		{	/* rb_refresh (Rf): "rb rf <mode> <checked>/<own input>/<changed>/<newest, changed>", then
 			 * "<none come>/<past the answer's>/<read while written>/<rolled back to one changed>/<from the
@@ -6420,7 +6592,7 @@ COLD static void report(Engine *e)
 		}
 #endif
 	}
-#if !defined(RB_DIRECT_LOG) && !defined(RB_MARKER)	/* (no room for both in the test build's codes, nor beside the marker) */
+#if !defined(RB_DIRECT_LOG) && !defined(RB_MARKER) && !defined(RB_LATE_AT)	/* (no room for both in the test build's codes, nor beside the marker) */
 	if (e->captures) {	/* where the captured pages are: the 7 busiest 128 KB, pages a capture x 10 */
 		u32 *hist = t32(T_HIST), done[7], k, i;
 		out_rb('w' << 8);
