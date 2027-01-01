@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Put Animelee on SD Remix</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --soft:#5a6675; --line:#d5dbe3; --accent:#1f5fbf; --ok:#1c7a43; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181e; --card:#1d232b; --ink:#e8ecf1; --soft:#a3afbd; --line:#38424f; --accent:#7fb0ff; --ok:#6fd39a; --bad:#ff9a92; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  p { margin:0 0 14px; }
+  .soft { color:var(--soft); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0; }
+  label { display:block; font-weight:600; margin-bottom:4px; }
+  input[type=file] { width:100%; font:inherit; margin-top:8px; }
+  .note { font-size:14px; min-height:1.5em; margin:6px 0 0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  button { font:inherit; font-weight:600; padding:11px 20px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#10151b; } }
+  button:disabled { opacity:.45; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  progress { width:100%; height:14px; margin-top:14px; }
+  ul { padding-left:20px; margin:8px 0 16px; }
+  li { overflow-wrap:anywhere; }
+  h2 { font-size:18px; margin:18px 0 4px; }
+  .step { font-weight:600; }
+  button.plain { background:transparent; color:var(--accent); }
+  .row { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+  details { margin:8px 0; } summary { cursor:pointer; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Put Animelee on SD Remix</h1>
+  <p class="soft"><strong>Version 6</strong>: skins, items, the six tournament stages and the character select screen. An unofficial fan tool, not made by the Animelee or SD Remix teams.</p>
+  <p class="soft">Makes a new ISO: SD Remix with Animelee's look. Your three ISOs are only read. Everything happens on this computer and nothing is uploaded.</p>
+
+  <div class="card">
+    <label for="orig">1. Your normal Melee ISO</label>
+    <span class="soft">Clean, unmodified Melee 1.02: the same one you gave Animelee's installer.</span>
+    <input type="file" id="orig">
+    <p class="note" id="origNote"></p>
+  </div>
+  <div class="card">
+    <label for="remix">2. Your SD Remix ISO</label>
+    <span class="soft">The "Slippi Rollback" build from sdremix.games.</span>
+    <input type="file" id="remix">
+    <p class="note" id="remixNote"></p>
+  </div>
+  <div class="card">
+    <label for="anime">3. Your Animelee ISO</label>
+    <span class="soft">The one Animelee's installer made (Complete Edition).</span>
+    <input type="file" id="anime">
+    <p class="note" id="animeNote"></p>
+  </div>
+
+  <button id="go" disabled>Check them</button>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <p class="note" id="status" role="status"></p>
+
+  <div class="card" id="result" hidden>
+    <p><strong id="summary"></strong></p>
+    <div id="lists"></div>
+    <div class="row">
+      <button id="make">Make the ISO</button>
+      <button id="save" class="plain">Save the report</button>
+    </div>
+    <p class="note soft">The ISO needs about 1.4 GB of free space. The report is a small text file, <strong>animelee-report.json</strong>, with names and numbers only. If something goes wrong, attach it to an issue on GitHub. Never post an ISO.</p>
+  </div>
+</main>
+
+<script>
+/* ---- core (no page needed) ---- */
+const CHUNK = 4 << 20, ALIGN = 0x800, LIMIT = 0x57058000 /* a GameCube disc */;
+const bytes = async (f, off, n) => new Uint8Array(await f.slice(off, off + n).arrayBuffer());
+
+async function openIso(f) {
+  const h = await bytes(f, 0, 0x440), v = new DataView(h.buffer);
+  const tag = String.fromCharCode(...h.subarray(0, 4));
+  if (h.length < 0x440) throw new Error('This file is too small to be a Melee ISO.');
+  if (tag === 'CISO') throw new Error('This is a compressed ISO (CISO). In Dolphin, right-click the game, pick Convert File, and make a plain ISO first.');
+  if (tag.startsWith('RVZ') || tag.startsWith('WIA')) throw new Error('This is a compressed file (RVZ or WIA). In Dolphin, right-click the game, pick Convert File, and make a plain ISO first.');
+  if (v.getUint32(0x1c) !== 0xC2339F3D) throw new Error('This is not a plain GameCube ISO.');
+  const id = String.fromCharCode(...h.subarray(0, 6)), rev = h[7];
+  let e = 0x20; while (h[e] && e < 0x400) e++;
+  const title = new TextDecoder('latin1').decode(h.subarray(0x20, e));
+  const dolOff = v.getUint32(0x420), fstOff = v.getUint32(0x424), fstLen = v.getUint32(0x428);
+  const dh = await bytes(f, dolOff, 0x100), d = new DataView(dh.buffer); let dolLen = 0x100;
+  for (let i = 0; i < 18; i++) dolLen = Math.max(dolLen, d.getUint32(i * 4) + d.getUint32(0x90 + i * 4));
+  const fst = await bytes(f, fstOff, fstLen), t = new DataView(fst.buffer), n = t.getUint32(8), names = n * 12;
+  if (!n || names > fstLen) throw new Error('The file list in this ISO could not be read.');
+  const files = new Map(), stack = [{ end: n, path: '' }];
+    for (let i = 1; i < n; i++) {
+    while (stack.length > 1 && i >= stack[stack.length - 1].end) stack.pop();
+    const w = t.getUint32(i * 12), a = t.getUint32(i * 12 + 4), b = t.getUint32(i * 12 + 8);
+    let p = names + (w & 0xffffff), q = p; while (q < fst.length && fst[q]) q++;
+    const path = stack[stack.length - 1].path + new TextDecoder('latin1').decode(fst.subarray(p, q));
+    if (w >>> 24) stack.push({ end: b, path: path + '/' }); else files.set(path, { off: a, len: b, entry: i });
+  }
+  const lh = new DataView((await bytes(f, 0x2440, 0x20)).buffer), loaderEnd = 0x2460 + lh.getUint32(0x14) + lh.getUint32(0x18);
+  return { f, id, rev, title, files, dolOff, dolLen, fstOff, fst, loaderEnd };
+}
+
+
+const whole = (iso, name) => { const e = iso.files.get(name); return e ? bytes(iso.f, e.off, e.len) : Promise.resolve(null); };
+
+async function same(A, a, B, b, tick) {
+  if (a.len !== b.len) return false;
+  for (let at = 0; at < a.len; at += CHUNK) {
+    const n = Math.min(CHUNK, a.len - at), [x, y] = await Promise.all([bytes(A.f, a.off + at, n), bytes(B.f, b.off + at, n)]);
+    if (x.length !== n || y.length !== n) throw new Error('One of the ISOs is cut short.');
+    if (tick) tick(n);
+    const w = n >> 2, X = new Uint32Array(x.buffer, 0, w), Y = new Uint32Array(y.buffer, 0, w);
+    let ok = true;
+    for (let i = 0; ok && i < w; i++) ok = X[i] === Y[i];
+    for (let i = w * 4; ok && i < n; i++) ok = x[i] === y[i];
+    if (!ok) { if (tick) tick(a.len - at - n); return false; }
+  }
+  return true;
+}
+
+/* Melee's .dat archives: data, a table of its pointer fields, named roots */
+function archive(u) {
+  if (!u || u.length < 0x20) return null;
+  const v = new DataView(u.buffer, u.byteOffset, u.length), size = v.getUint32(0), data = v.getUint32(4), nr = v.getUint32(8), roots = v.getUint32(12), refs = v.getUint32(16);
+  const tab = 0x20 + data, rt = tab + nr * 4, names = rt + (roots + refs) * 8;
+  if (size !== u.length || names > u.length) return null;
+  const ptr = new Set(), starts = new Set();
+  for (let i = 0; i < nr; i++) { const o = v.getUint32(tab + i * 4); if (o + 4 > data) return null; ptr.add(o); starts.add(v.getUint32(0x20 + o)); }
+  const root = new Map();
+  for (let i = 0; i < roots; i++) { const o = v.getUint32(rt + i * 8); let q = names + v.getUint32(rt + i * 8 + 4), s = ''; while (q < u.length && u[q]) s += String.fromCharCode(u[q++]); root.set(s, o); starts.add(o); }
+  /* places filled from other files when the game loads this one: each holds the next one's offset */
+  const ext = new Map(), chains = [];
+  for (let i = 0; i < refs; i++) { let o = v.getUint32(rt + (roots + i) * 8), q = names + v.getUint32(rt + (roots + i) * 8 + 4), s = ''; while (q < u.length && u[q]) s += String.fromCharCode(u[q++]); const c = []; while (o + 4 <= data && !ext.has(o)) { ext.set(o, s); c.push(o); o = v.getUint32(0x20 + o); } chains.push(c); }
+  const st = [...starts].sort((a, b) => a - b);
+  const end = o => { let lo = 0, hi = st.length; while (lo < hi) { const m = (lo + hi) >> 1; if (st[m] > o) hi = m; else lo = m + 1; } return lo < st.length ? Math.min(st[lo], data) : data; };
+  return { u, v, data, ptr, root, ext, chains, end, st, w: o => v.getUint32(0x20 + o), f: o => v.getFloat32(0x20 + o), at: o => ptr.has(o) ? v.getUint32(0x20 + o) : null };
+}
+/* two structures and all they point to: the same contents, wherever they lie. meant(x, y): true or false for places whose match is known, else undefined */
+function graphSame(A, a, B, b, meant) {
+  if (a === null || b === null) return a === b;
+  const seen = new Set(), todo = [[a, b]];
+  while (todo.length) {
+    const [x, y] = todo.pop(), k = x + ':' + y;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const m0 = meant ? meant(x, y) : undefined; if (m0 === false) return false; if (m0) continue;
+    const n = A.end(x) - x, m = B.end(y) - y, most = Math.max(n, m);
+    for (let i = 0; i < most; i += 4) {
+      const p = i + 4 <= n && A.ptr.has(x + i), q = i + 4 <= m && B.ptr.has(y + i);
+      if (p !== q) return false;
+      if (p) { todo.push([A.w(x + i), B.w(y + i)]); continue; }
+      if (A.ext.has(x + i) || B.ext.has(y + i)) { if (i + 4 > n || i + 4 > m || A.ext.get(x + i) !== B.ext.get(y + i)) return false; continue; }
+      for (let j = i; j < Math.min(i + 4, most); j++) if ((j < n ? A.u[0x20 + x + j] : 0) !== (j < m ? B.u[0x20 + y + j] : 0)) return false;
+    }
+  }
+  return true;
+}
+/* only pictures and numbers changed in place: the same length, tables, names and pointers */
+function inPlace(V, A) {
+  if (!V || !A || V.u.length !== A.u.length || V.data !== A.data) return false;
+  for (let i = 0; i < 0x20; i++) if (V.u[i] !== A.u[i]) return false;
+  for (let i = 0x20 + V.data; i < V.u.length; i++) if (V.u[i] !== A.u[i]) return false;
+  for (const o of V.ptr) if (V.w(o) !== A.w(o)) return false;
+  return true;
+}
+/* the stage's points (spawns, blast lines, camera): the same bones in exactly the same places, tied to the same numbers */
+function samePoints(V, A) {
+  const h = X => X.root.has('map_head') ? X.root.get('map_head') : null, a = h(V), b = h(A);
+  if (a === null || b === null) return a === b;
+  const n = V.w(a + 4), p = V.at(a), q = A.at(b);
+  if (n !== A.w(b + 4) || (p === null) !== (q === null)) return false;
+  for (let i = 0; p !== null && i < n; i++) {
+    const x = p + i * 12, y = q + i * 12;
+    if (V.w(x + 8) !== A.w(y + 8) || !graphSame(V, V.at(x + 4), A, A.at(y + 4)) || (V.at(x) === null) !== (A.at(y) === null)) return false;
+    if (V.at(x) !== null) {
+      const b = pairBones(V, V.at(x), A, A.at(y)); if (b && b.pairs.every(k => k.most === 0)) continue;
+      const v = bonesCounted(V, V.at(x)), w = bonesCounted(A, A.at(y)), t = V.at(x + 4); if (b || t === null) return false;
+      for (let k = 0; k < V.w(x + 8); k++) { const n = V.v.getInt16(0x20 + t + k * 4), c = v[n], d = w[n]; if (!c || !d || c.length !== d.length || c.some((o, m) => BONE.some(f => V.w(o + f) !== A.w(d[m] + f)) || (V.w(o + 4) ^ A.w(d[m] + 4)) & MATRIX)) return false; }
+    }
+  }
+  return true;
+}
+/* what of a stage the match is computed from: floors and walls, spawn points and blast lines, the stage's own numbers */
+function stageRulesDiffer(V, A) {
+  if (!V || !A) return ['unreadable'];
+  const out = [];
+  for (const r of ['coll_data', 'grGroundParam', 'yakumono_param', 'ALDYakuAll', 'itemdata']) if (!graphSame(V, V.root.has(r) ? V.root.get(r) : null, A, A.root.has(r) ? A.root.get(r) : null)) out.push(r);
+  if (!samePoints(V, A)) out.push('points');
+  return out;
+}
+/* a fighter model's bones and number of parts */
+function model(X) {
+  if (!X) return null;
+  const r = [...X.root.keys()].find(n => /_joint$/.test(n));
+  if (r === undefined) return null;
+  const bones = [], seen = new Set(); let parts = 0, shape = '';
+  const todo = [[X.root.get(r), 0]];
+  while (todo.length && bones.length < 4000) {
+    const [j, d] = todo.pop();
+    if (j === null || j === undefined || seen.has(j) || j + 0x38 > X.data) continue;
+    seen.add(j); shape += d + ','; bones.push([0x14, 0x18, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x34].map(o => X.f(j + o)));
+    for (let q = X.at(j + 0x10), n = 0; q !== null && n < 500; q = X.at(q + 4), n++) parts++;
+    todo.push([X.at(j + 0xc), d], [X.at(j + 8), d + 1]);
+  }
+  return { bones, parts, shape };
+}
+function modelNote(V, A) {
+  const v = model(V), a = model(A);
+  if (!v || !a) return { read: false };
+  const n = { parts: [v.parts, a.parts], bones: [v.bones.length, a.bones.length], shape: v.shape === a.shape };
+  if (n.shape) { let most = 0; v.bones.forEach((b, i) => b.forEach((x, k) => { const d = Math.abs(x - a.bones[i][k]); if (!(d <= most)) most = d; })); n.moved = +most.toFixed(5); if (most) n.off = true; }
+  return n;
+}
+/* a fighter's data file: which of its top parts differ */
+function fighterFields(V, A) {
+  if (!V || !A) return null;
+  const f = X => [...X.root].find(([n]) => /^ftData/.test(n)), v = f(V), a = f(A);
+  if (!v || !a) return null;
+  const out = [];
+  for (let o = 0; o < 0x60; o += 4) if (!graphSame(V, V.at(v[1] + o), A, A.at(a[1] + o)) || !V.ptr.has(v[1] + o) && !A.ptr.has(a[1] + o) && V.w(v[1] + o) !== A.w(a[1] + o)) out.push(o);
+  return out;
+}
+/* the places where b differs from a (the same length), those nearer than `gap` as one */
+function ranges(a, b, gap) {
+  const out = [];
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { const l = out[out.length - 1]; if (l && i - l[1] < gap) l[1] = i + 1; else out.push([i, i + 1]); }
+  return out;
+}
+/* the stock icons that Slippi's own screens take out of IfAll by their place in it */
+function stockIconsThere(V, A) {
+  const table = (X, last) => { let o = X.root.has('Stc_scemdls') ? X.root.get('Stc_scemdls') : null; for (const h of [0, 8, 0, 0, 8, 8, last]) { if (o === null) return null; o = X.at(o + h); } return o; };
+  if (!V || !A) return false;
+  for (const t of [0xc, 0x10]) { const v = table(V, t), a = table(A, t); if (v === null) continue; if (a === null) return false; for (let k = 4; k <= 0x200; k += 4) if (V.ptr.has(v + k) && !A.ptr.has(a + k)) return false; }
+  return true;
+}
+
+/* ---- merging: only looks are carried over, one structure at a time ---- */
+/* everything reached from offset o, as starts of extents */
+function reach(X, o, cut, there) {
+  const seen = new Set(), todo = [o];
+  while (todo.length) { const x = todo.pop(); if (x === null || seen.has(x) || there && there.has(x)) continue; seen.add(x); const e = X.end(x); for (let i = x; i < e; i += 4) if (X.ptr.has(i) && !(cut && cut.has(i))) todo.push(X.w(i)); }
+  return seen;
+}
+/* a copy of archive S in which some pointer fields lead to structures of other archives. plan: [{ at: field in S, from: archive, to: offset, root: name instead of at }], or { at, word } for a plain number there, or { at, here } for a place of S itself */
+function rebuild(S, plan, after, seeds) {
+  const cut = new Set(plan.filter(p => p.at !== undefined).map(p => p.at)), gone = new Set(plan.filter(p => p.root).map(p => p.root));
+  const before = new Set(), still = new Set();
+  for (const [n, o] of S.root) { for (const x of reach(S, o)) before.add(x); if (!gone.has(n)) for (const x of reach(S, o, cut)) still.add(x); }
+  /* (places filled from other files keep what they lie in. What no root leads to is the export's leftovers, small records of
+     the models: they stay, without their pointers to what goes) */
+  const inside = o => { let x = o; while (x >= 0 && !before.has(x)) x -= 4; return x >= 0 && o < S.end(x) ? x : -1; };
+  for (const o of S.ext.keys()) { const x = inside(o); if (x >= 0) for (const y of reach(S, x)) still.add(y); }
+  /* the room of what nothing leads to any more, as runs */
+  const free = [], dead = [...before].filter(x => !still.has(x)).sort((a, b) => a - b), lost = new Set();
+  for (const x of dead) { const e = S.end(x); for (let i = x; i < e; i += 4) if (S.ptr.has(i)) lost.add(i); const l = free[free.length - 1]; if (l && l[1] === x) l[1] = e; else free.push([x, e]); }
+  let data = new Uint8Array(S.u.subarray(0x20, 0x20 + S.data)), len = S.data; const ptr = new Map(), root = new Map(S.root), maps = new Map(seeds || []);	/* (seeds: archive -> its places that S has already, and where) */
+  const going = new Set(dead), nul = []; for (const o of S.ptr) if (!lost.has(o)) { if (!cut.has(o) && inside(o) < 0 && going.has(S.w(o))) nul.push(o); else ptr.set(o, S.w(o)); }
+  for (const [x, e] of free) data.fill(0, x, e);
+  for (const o of nul) data.fill(0, o, o + 4);
+  const place = (n, phase) => {
+    for (const r of free) { const at = r[0] + ((phase - r[0] % 32) + 32) % 32; if (at + n <= r[1]) { r[0] = at + n; return at; } }
+    const at = len + ((phase - len % 32) + 32) % 32; len = at + n;
+    if (len > data.length) { const d = new Uint8Array(Math.max(len, data.length * 1.25 | 0)); d.set(data); data = d; }
+    return at;
+  };
+  for (const p of plan) {
+    if (p.here !== undefined) { ptr.set(p.at, p.here); continue; }
+    if (p.word !== undefined) { ptr.delete(p.at); new DataView(data.buffer).setUint32(p.at, p.word); continue; }
+    if (!maps.has(p.from)) maps.set(p.from, new Map());
+    const map = maps.get(p.from), X = p.from, want = [...reach(X, p.to, null, map)].sort((a, b) => a - b), runs = [];
+    for (const x of want) { const e = X.end(x), l = runs[runs.length - 1]; if (l && l[1] === x) { l[1] = e; l[2].push(x); } else runs.push([x, e, [x]]); }	/* (what lies together stays together) */
+    for (const [x, e, all] of runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))) { const at = place(e - x, x % 32); data.set(X.u.subarray(0x20 + x, 0x20 + e), at); for (const y of all) map.set(y, at + y - x); }
+    for (const x of want) for (let i = x, e = X.end(x); i < e; i += 4) { if (X.ptr.has(i)) ptr.set(map.get(x) + i - x, map.get(X.w(i))); else if (X.ext.has(i)) data.fill(0, map.get(x) + i - x, map.get(x) + i - x + 4); }
+    if (p.root) root.set(p.root, map.get(p.to)); else ptr.set(p.at, map.get(p.to));
+  }
+  len = Math.ceil(len / 32) * 32; if (len > data.length) { const d = new Uint8Array(len); d.set(data); data = d; }
+  if (after) after(new DataView(data.buffer), maps);
+  /* the empty room left over goes, in steps of 32 bytes (pictures lie on those) */
+  let chains = S.chains;
+  {
+    const holes = free.map(([x, e]) => [Math.ceil(x / 32) * 32, Math.floor(Math.min(e, len) / 32) * 32]).filter(([x, e]) => e > x).sort((a, b) => a[0] - b[0]), sum = []; let t = 0; for (const [x, e] of holes) { t += e - x; sum.push(t); }
+    const to = o => { let lo = 0, hi = holes.length; while (lo < hi) { const m = (lo + hi) >> 1; if (holes[m][0] <= o) lo = m + 1; else hi = m; } return lo ? o - sum[lo - 1] : o; };
+    const old = [...ptr]; let w = 0, r = 0; for (const [x, e] of holes) { data.copyWithin(w, r, x); w += x - r; r = e; } data.copyWithin(w, r, len); len = w + len - r;
+    ptr.clear(); for (const [f, x] of old) ptr.set(to(f), to(x)); for (const [n, o] of root) root.set(n, to(o)); chains = chains.map(c => c.map(to));
+  }
+  const rel = [...ptr.keys()].sort((a, b) => a - b), tail = S.u.subarray(0x20 + S.data + S.ptr.size * 4), out = new Uint8Array(0x20 + len + rel.length * 4 + tail.length), v = new DataView(out.buffer);
+  out.set(S.u.subarray(0, 0x20)); v.setUint32(0, out.length); v.setUint32(4, len); v.setUint32(8, rel.length); out.set(data.subarray(0, len), 0x20);
+  for (const o of rel) v.setUint32(0x20 + o, ptr.get(o));
+  rel.forEach((o, i) => v.setUint32(0x20 + len + i * 4, o));
+  for (const c of chains) c.forEach((o, i) => v.setUint32(0x20 + o, i + 1 < c.length ? c[i + 1] : 0xffffffff));
+  const rt = 0x20 + len + rel.length * 4; out.set(tail, rt); chains.forEach((c, i) => { if (c.length) v.setUint32(rt + (S.root.size + i) * 8, c[0]); }); [...S.root.keys()].forEach((n, i) => v.setUint32(rt + i * 8, root.get(n)));
+  return out;
+}
+const BONE = [0x14, 0x18, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x34], NEAR = 0.001;
+/* a model's bones in order, with how deep each one is */
+function bonesOf(X, j) {
+  const out = [], seen = new Set(), todo = [[j, 0]];
+  while (todo.length && out.length < 4000) { const [o, d] = todo.pop(); if (o === null || seen.has(o)) continue; if (o + 0x38 > X.data) return null; seen.add(o); out.push({ o, d }); todo.push([X.at(o + 0xc), d], [X.at(o + 8), d + 1]); }
+  return out;
+}
+/* the two models' bones side by side: null when the trees differ; far: those not in the same place but for rounding */
+function pairBones(V, v, A, a) {
+  const p = bonesOf(V, v), q = bonesOf(A, a);
+  if (!p || !q || p.length !== q.length || p.some((b, i) => b.d !== q[i].d)) return null;
+  const pairs = p.map((b, i) => { let most = 0; for (const k of BONE) { const d = Math.abs(V.f(b.o + k) - A.f(q[i].o + k)); if (!(d <= most)) most = d; } return { v: b.o, a: q[i].o, most }; });
+  return { pairs, far: pairs.filter(b => !(b.most <= NEAR)), off: pairs.filter(b => b.most > 0 && b.most <= NEAR).length };
+}
+const sameWords = (A, a, B, b, n) => { for (let i = 0; i < n; i += 4) if (A.w(a + i) !== B.w(b + i)) return false; return true; };
+/* an item: does it differ in more than its model and the pictures on it? */
+function itemRules(V, x, A, y) {
+  for (const f of [0, 4, 8, 0x14]) if (!graphSame(V, V.at(x + f), A, A.at(y + f))) return false;
+  const p = V.at(x + 0xc), q = A.at(y + 0xc);
+  if ((p === null) !== (q === null)) return false;
+  if (p !== null) { const n = Math.min(V.end(p) - p, A.end(q) - q) >> 4; for (let i = 0; i < n; i++) for (const f of [0, 8, 0xc]) if (!graphSame(V, V.at(p + i * 16 + f), A, A.at(q + i * 16 + f))) return false; for (const [X, o] of [[V, p], [A, q]]) for (let i = o + n * 16; i < X.end(o); i += 4) if (X.ptr.has(i)) return false; }
+  return true;
+}
+const isItem = (X, o) => o !== null && X.end(o) - o >= 0x18 && X.at(o + 0x10) !== null && X.end(X.at(o + 0x10)) - X.at(o + 0x10) >= 0x10 && X.at(X.at(o + 0x10)) !== null;
+/* checked by hand: the bones that Animelee moves in these carry only the picture (the arrow's tip, the milk bottle, the blaster, Toad) */
+const MOVED = { Lk: [3], Cl: [3, 5], Fx: [1], Fc: [1], Pe: [3] };
+const JOINTS = { Lk: [6], Cl: [6], Ys: [3], Sk: [4, 5], Kb: [4] }, NEITHER = { Ss: [4], Gw: [10], Pr: [1] };	/* (slots that hold a bare model, or no item) */
+
+/* SD Remix's fighter file with the models of Animelee's items */
+function mergeFighter(v, s, a, who) {
+  const V = archive(v), S = archive(s), A = archive(a); if (!V || !S || !A) return null;
+  const f = X => { const r = [...X.root].find(([n]) => /^ftData/.test(n)); return r ? r[1] : null; }, rv = f(V), rs = f(S), ra = f(A);
+  if (rv === null || rs === null || ra === null) return null;
+  const tv = V.at(rv + 0x48), ts = S.at(rs + 0x48), ta = A.at(ra + 0x48); if (tv === null || ts === null || ta === null) return null;
+  const plan = [], snaps = [], took = [], left = [], n = Math.min(V.end(tv) - tv, S.end(ts) - ts, A.end(ta) - ta) >> 2;
+  for (let k = 0; k < n; k++) {
+    const x = V.at(tv + k * 4), z = S.at(ts + k * 4), y = A.at(ta + k * 4);
+    if (x === null || z === null || y === null || (NEITHER[who] || []).includes(k)) continue;
+    if ((JOINTS[who] || []).includes(k)) {
+      if (graphSame(V, x, A, y)) continue;
+      const b = graphSame(V, x, S, z) ? pairBones(V, x, A, y) : null;
+      if (!b || b.far.length) { left.push(k); continue; }
+      plan.push({ at: ts + k * 4, from: A, to: y }); snaps.push(b); took.push(k); continue;
+    }
+    if (!isItem(V, x) || !isItem(S, z) || !isItem(A, y)) { if (!graphSame(V, x, A, y)) left.push(k); continue; }
+    const mv = V.at(x + 0x10), ms = S.at(z + 0x10), ma = A.at(y + 0x10), pics = [], pv = V.at(x + 0xc), ps = S.at(z + 0xc), pa = A.at(y + 0xc);
+    let clash = false;
+    if (pv !== null && ps !== null && pa !== null) for (let i = 0, m = Math.min(V.end(pv) - pv, S.end(ps) - ps, A.end(pa) - pa) >> 4; i < m; i++) {
+      const o = i * 16 + 4, p = V.at(pv + o), q = A.at(pa + o);
+      if (graphSame(V, p, A, q)) continue;
+      if (q === null || !graphSame(V, p, S, S.at(ps + o))) clash = true; else pics.push({ at: ps + o, from: A, to: q });
+    }
+    const joint = !graphSame(V, V.at(mv), A, A.at(ma));
+    if (!joint && !pics.length && !clash) continue;
+    const b = pairBones(V, V.at(mv), A, A.at(ma));
+    if (clash || !b || b.far.length && !(MOVED[who] || []).includes(k) || !graphSame(V, V.at(mv), S, S.at(ms)) || !sameWords(V, mv + 4, A, ma + 4, 8) || !sameWords(V, mv + 4, S, ms + 4, 8)) { left.push(k); continue; }
+    if (joint) { plan.push({ at: ms, from: A, to: A.at(ma) }); snaps.push(b); }
+    plan.push(...pics); took.push(k);
+  }
+  if (!took.length) return null;
+  const out = rebuild(S, plan, (d, maps) => { const m = maps.get(A); for (const b of snaps) for (const p of b.pairs) if (p.most <= NEAR) for (const o of BONE) d.setUint32(m.get(p.a) + o, V.w(p.v + o)); });
+  /* the check: all but those models as in SD Remix's file */
+  const R = archive(out); if (!R) return null;
+  const rr = f(R), tr = R.at(rr + 0x48);
+  for (let o = 0; o < 0x60; o += 4) if (o !== 0x48 && !graphSame(S, S.at(rs + o), R, R.at(rr + o))) return null;
+  for (let k = 0; k < n; k++) { const z = S.at(ts + k * 4), r = R.at(tr + k * 4); if (!(took.includes(k) ? (JOINTS[who] || []).includes(k) || itemRules(S, z, R, r) && sameWords(S, S.at(z + 0x10) + 4, R, R.at(r + 0x10) + 4, 8) : graphSame(S, z, R, r) || isItem(S, z) && itemRules(S, z, R, r))) return null; }
+  return { data: out, items: took, left };
+}
+/* Kirby's hat for a copied fighter: the hat's model */
+function mergeHat(v, s, a) {
+  const V = archive(v), S = archive(s), A = archive(a); if (!V || !S || !A || V.root.size !== 1 || A.root.size !== 1 || S.root.size !== 1) return null;
+  const x = [...V.root.values()][0], z = [...S.root.values()][0], y = [...A.root.values()][0];
+  if (V.at(x) === null || S.at(z) === null || A.at(y) === null || !graphSame(V, V.at(x), S, S.at(z)) || !graphSame(V, V.at(x + 8), A, A.at(y + 8)) || V.w(x + 4) !== A.w(y + 4)) return null;
+  const b = pairBones(V, V.at(x), A, A.at(y)), parts = (X, o) => bonesOf(X, o).reduce((n, j) => { for (let q = X.at(j.o + 0x10), i = 0; q !== null && i < 500; q = X.at(q + 4), i++) n++; return n; }, 0);
+  if (!b || b.far.length || parts(V, V.at(x)) !== parts(A, A.at(y)) || graphSame(V, V.at(x), A, A.at(y))) return null;
+  const out = rebuild(S, [{ at: z, from: A, to: A.at(y) }], (d, maps) => { const m = maps.get(A); for (const p of b.pairs) for (const o of BONE) d.setUint32(m.get(p.a) + o, V.w(p.v + o)); });
+  const R = archive(out), r = R ? R.root.get([...S.root.keys()][0]) : null; if (r === null) return null;
+  for (let o = 4; o < S.end(z) - z; o += 4) if (S.ptr.has(z + o) ? !graphSame(S, S.at(z + o), R, R.at(r + o)) : S.w(z + o) !== R.w(r + o)) return null;
+  return { data: out };
+}
+/* What the game's code itself takes from a stage's pieces, read out of each stage's code. bones: those it places platforms, floors
+   or wind by, counted as it counts them. waits: those whose animation it waits for before it goes on (and draws random numbers) */
+const STAGES = {
+  GrIz: { bones: { 3: [1, 2, 3, 4, 6], 4: [0, 1, 2] }, waits: {} },
+  GrNBa: { bones: {}, waits: { 3: [0] } },
+  GrNLa: { bones: { 3: [0] }, waits: { 4: [1], 5: [1], 6: [1], 7: [1, 2], 8: [1] } },
+  GrOp: { bones: { 7: [0] }, waits: { 2: [0], 7: [0] } },
+  GrPs: { bones: { 3: [0], 4: [0], 5: [0], 6: [0], 9: [0, 7] }, waits: {} },
+  GrSt: { bones: { 2: [1] }, waits: {} }
+};
+const MATRIX = 0x382fe08;	/* the flags of a bone that decide how its place is worked out */
+/* a tree as the game counts it: each node with the way down to it. jump: the children the game leaves out */
+function counted(X, o, child, next, jump) {
+  const out = [], todo = o === null ? [] : [[o, []]];
+  while (todo.length && out.length < 4000) { const [x, up] = todo.pop(), way = [...up, x], c = jump && jump(x) ? null : X.at(x + child), n = X.at(x + next); out.push(way); if (n !== null) todo.push([n, up]); if (c !== null) todo.push([c, way]); }
+  return out;
+}
+const bonesCounted = (X, j) => counted(X, j, 8, 0xc, x => X.w(x + 4) & 0x1000);
+/* a list of pointers that ends with an empty one */
+const listed = (X, o) => { const r = []; if (o !== null) for (let k = 0; k < 400 && X.at(o + k * 4) !== null; k++) r.push(X.at(o + k * 4)); return r; };
+/* the way from bone to bone of a tree, followed in the tree of its animation */
+function along(X, way, tree, child, next) {
+  const out = [tree]; let at = tree;
+  for (let i = 1; i < way.length; i++) { let c = X.at(way[i - 1] + 8), n = 0; while (c !== null && c !== way[i] && n < 4000) { c = X.at(c + 0xc); n++; } at = at === null ? null : X.at(at + child); while (at !== null && n--) at = X.at(at + next); out.push(at); }
+  return out;
+}
+let because = '';	/* (why the last samePlace said no) */
+/* is bone k of the two pieces (p in V, q in A) in exactly the same place, at every moment? */
+function samePlace(V, p, A, q, k, busy, k2) {
+  k2 = k2 === undefined ? k : k2;	/* (its number in A: another only for a bone that a motion points at) */
+  const vb = bonesCounted(V, V.at(p)), ab = bonesCounted(A, A.at(q)), x = vb[k], y = ab[k2], end = w => w[w.length - 1];
+  if (!x || !y) { because = 'only one has bone ' + k; return !x && !y; }
+  busy = busy || new Set(); if (busy.has(k + ':' + k2)) return true; busy.add(k + ':' + k2);
+  const vi = new Map(vb.map((w, i) => [end(w), i])), ai = new Map(ab.map((w, i) => [end(w), i]));
+  /* (a motion along a path points at the bone that holds the path) */
+  const meant = (o, z) => { const i = vi.get(o), n = ai.get(z); if (i === undefined && n === undefined) return undefined; return i !== undefined && n !== undefined && (V.w(o + 4) & 0x4000) === (A.w(z + 4) & 0x4000) && (!(V.w(o + 4) & 0x4000) || graphSame(V, V.at(o + 0x10), A, A.at(z + 0x10))) && samePlace(V, p, A, q, i, busy, n); };
+  because = 'depth ' + x.length + ' ' + y.length; if (x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) { const t = X => o => +X.f(o).toFixed(5); because = 'bone ' + vi.get(x[i]) + ' ' + ai.get(y[i]) + ': ' + BONE.map(o => t(V)(x[i] + o)).join() + ' f' + V.w(x[i] + 4).toString(16) + ' / ' + BONE.map(o => t(A)(y[i] + o)).join() + ' f' + A.w(y[i] + 4).toString(16); if (BONE.some(o => V.w(x[i] + o) !== A.w(y[i] + o)) || (V.w(x[i] + 4) & MATRIX) !== (A.w(y[i] + 4) & MATRIX) || !graphSame(V, V.at(x[i] + 0x3c), A, A.at(y[i] + 0x3c), meant)) return false; }
+  const m = listed(V, V.at(p + 4)), n = listed(A, A.at(q + 4)); because = 'motions ' + m.length + ' ' + n.length; if (m.length !== n.length) return false;
+  let any = false; because = 'motion';
+  for (let c = 0; c < m.length; c++) { const g = along(V, x, m[c], 0, 4), h = along(A, y, n[c], 0, 4);
+    for (let i = 0; i < g.length; i++) { const a = g[i], b = h[i], of = (X, z, f) => z === null ? null : X.at(z + f); if (!graphSame(V, of(V, a, 8), A, of(A, b, 8), meant) || !graphSame(V, of(V, a, 0xc), A, of(A, b, 0xc), meant) || (a === null ? 0 : V.w(a + 0x10)) !== (b === null ? 0 : A.w(b + 0x10))) return false; if (of(V, a, 8) !== null) any = true; } }
+  because = 'loops'; return !any || graphSame(V, V.at(p + 0x28), A, A.at(q + 0x28));
+}
+/* the first animation the game meets from a bone on: what it is on, its flags and its length */
+function firstMove(X, j, a, m) {
+  const say = (t, d) => t + X.w(d) + ':' + X.w(d + 4);
+  if (a !== null && X.at(a + 8) !== null) return say('bone', X.at(a + 8));
+  if (!(X.w(j + 4) & 0x4020)) for (let d = X.at(j + 0x10), t = m === null ? null : X.at(m + 8), i = 0; d !== null && i < 500; d = X.at(d + 4), t = t === null ? null : X.at(t), i++) {
+    if (t === null) break;
+    if (X.at(t + 4) !== null) return say('material', X.at(t + 4));
+    const mat = X.at(d + 8); for (let q = mat === null ? null : X.at(mat + 8), n = 0; q !== null && n < 20; q = X.at(q + 4), n++) for (let e = X.at(t + 8), k = 0; e !== null && k < 50; e = X.at(e), k++) if (X.w(e + 4) === X.w(q + 8)) { if (X.at(e + 8) !== null) return say('picture', X.at(e + 8)); break; }
+  }
+  if (a !== null && X.at(a + 0xc) !== null) return 'link';
+  if (!(X.w(j + 4) & 0x1000)) for (let c = X.at(j + 8), e = a === null ? null : X.at(a), g = m === null ? null : X.at(m), i = 0; c !== null && i < 4000; c = X.at(c + 0xc), e = e === null ? null : X.at(e + 4), g = g === null ? null : X.at(g + 4), i++) { const r = firstMove(X, c, e, g); if (r) return r; }
+  return null;
+}
+/* does the game wait as long at bone k of the two pieces? */
+function sameWait(V, p, A, q, k) {
+  const most = Math.max(listed(V, V.at(p + 4)).length, listed(V, V.at(p + 8)).length);
+  const one = X => { const o = X === V ? p : q, j = X.at(o), bones = j === null ? [] : bonesCounted(X, j), way = bones[k], a = listed(X, X.at(o + 4)), m = listed(X, X.at(o + 8)); if (!way) return null;
+    const pick = (t, size) => { if (t === undefined) return null; if (!k) return t; const n = counted(X, t, 0, 4).map(w => w[w.length - 1]); return n[k] === t + k * size ? n[k] : undefined; };	/* (the game takes the k-th in a row) */
+    return Array.from({ length: most }, (_, c) => { const g = pick(a[c], 0x14), h = pick(m[c], 0xc); if (g !== null && g !== undefined && X.at(g + 8) !== null) { const d = X.at(g + 8); return 'bone' + X.w(d) + ':' + X.w(d + 4); } return g === undefined || h === undefined ? 'broken ' + (X === V) : firstMove(X, way[way.length - 1], g, h); }); };
+  if (!graphSame(V, V.at(p + 0xc), A, A.at(q + 0xc)) || !graphSame(V, V.at(p + 0x28), A, A.at(q + 0x28))) return false;
+  const x = one(V), y = one(A); return JSON.stringify(x) === JSON.stringify(y);
+}
+/* the bones of piece i that a match uses: those in the game's code, those floors hang on, those of spawn points and edges */
+function bonesUsed(V, i, p, known) {
+  const used = new Set((known && known.bones[i]) || []), links = V.at(p + 0x20), h = V.root.get('map_head'), q = V.at(h);
+  for (let k = 0; links !== null && k < V.w(p + 0x24); k++) used.add(V.v.getInt16(0x20 + links + k * 6 + 4));
+  for (let k = 0; q !== null && k < V.w(h + 4); k++) { const t = V.at(q + k * 12 + 4); if (V.at(p) !== null && V.at(q + k * 12) === V.at(p) && t !== null) for (let n = 0; n < V.w(q + k * 12 + 8); n++) used.add(V.v.getInt16(0x20 + t + n * 4)); }
+  return used;
+}
+/* the stage's points belong to the same pieces */
+function sameOwners(V, A) {
+  const f = X => { const h = X.root.get('map_head'), t = X.at(h + 8), q = X.at(h), n = X.w(h + 0xc); return q === null || t === null ? '' : Array.from({ length: X.w(h + 4) }, (_, i) => { const j = X.at(q + i * 12); for (let k = 0; k < n; k++) if (j !== null && X.at(t + k * 0x34) === j) return k; return -1; }).join(); };
+  return f(V) === f(A);
+}
+/* a stage: what moves is put exactly where Melee has it, and its items keep Melee's numbers. A piece that can't be made to
+   match stays Melee's. bad: why the stage can't be used */
+function mendStage(v, a, name) {
+  const V = archive(v), A = archive(a); if (!V || !A) return { bad: ['unreadable'] };
+  const plan = [], bad = stageRulesDiffer(V, A).filter(x => x !== 'itemdata' && x !== 'points'), note = { off: 0, far: [], shape: [], moves: [], loops: [], flags: [], motion: [], normal: [], items: [] };
+  const mine = new Map(), fits = b => { const m = new Map(b.pairs.map(x => [x.v, x.a])), back = new Set(b.pairs.map(x => x.a)); return (x, y) => m.has(x) || back.has(y) ? m.get(x) === y : undefined; };	/* (mine: Melee's bones and the ones in their place here) */
+  const known = STAGES[String(name).replace(/\..*$/, '')] || null, h = X => X.root.has('map_head') ? X.root.get('map_head') : null, hv = h(V), ha = h(A), swapped = new Map();
+  if ((hv === null) !== (ha === null)) bad.push('pieces');
+  const n = hv === null ? 0 : V.w(hv + 0xc), tv = hv === null ? null : V.at(hv + 8), ta = ha === null ? null : A.at(ha + 8), pieces = [];
+  if (hv !== null && ha !== null) { if (n !== A.w(ha + 0xc) || n && (tv === null || ta === null)) bad.push('pieces'); else for (let i = 0; i < n; i++) pieces.push([i, tv + i * 0x34, ta + i * 0x34]); }
+  /* the whole piece as Melee has it: its bones and parts, their animations, and the lists that go by their numbers */
+  const normal = (i, p, q, why) => {
+    note.normal.push([i, why]); swapped.set(V.at(p), true);
+    for (const f of [0, 4, 8, 0xc, 0x28, 0x2c]) if (V.at(p + f) !== null) plan.push({ at: q + f, from: V, to: V.at(p + f) }); else if (A.at(q + f) !== null) plan.push({ at: q + f, word: 0 });
+    if (V.w(p + 0x30) !== A.w(q + 0x30)) plan.push({ at: q + 0x30, word: V.w(p + 0x30) });
+  };
+  const base = new Uint8Array(a), d = new DataView(base.buffer), B = archive(base);	/* (Animelee's file, bones off by rounding put back as we go) */
+  const flag = (x, y) => { if ((V.w(x + 4) ^ A.w(y + 4)) & MATRIX) d.setUint32(0x20 + y + 4, (A.w(y + 4) & ~MATRIX | V.w(x + 4) & MATRIX) >>> 0); };
+  /* a rebuilt piece: the bones on the way to bone k get Melee's place, flags and motion; the rest of the piece stays */
+  const steer = (i, p, q, k) => {
+    const vb = bonesCounted(V, V.at(p)), ab = bonesCounted(A, A.at(q)), x = vb[k], y = ab[k], m = listed(V, V.at(p + 4)), n = listed(A, A.at(q + 4)), todo = []; if (!x || !y || x.length !== y.length || m.length !== n.length) return false;
+    for (let e = 0; e < x.length; e++) { if (BONE.some(o => !(Math.abs(V.f(x[e] + o) - A.f(y[e] + o)) <= NEAR)) || (V.w(x[e] + 4) ^ A.w(y[e] + 4)) & 0x5020) return false; }
+    const vi = new Map(vb.map((w, e) => [w[w.length - 1], e])), ties = new Map();
+    const tied = t => { if (t === null) return true; for (const o of reach(V, t, null, vi)) for (let f = o; f < V.end(o); f += 4) if (V.ptr.has(f) && vi.has(V.w(f))) { const g = V.w(f), w = ab[vi.get(g)]; if (!w) return false; const z = w[w.length - 1]; if ((V.w(g + 4) ^ A.w(z + 4)) & 0x5020 || BONE.some(b => V.w(g + b) !== A.w(z + b)) || V.w(g + 4) & 0x4000 && !graphSame(V, V.at(g + 0x10), A, A.at(z + 0x10))) return false; ties.set(g, z); } return true; };
+    for (let c = 0; c < m.length; c++) { const g = along(V, x, m[c], 0, 4), h = along(A, y, n[c], 0, 4);
+      for (let e = 0; e < g.length; e++) for (const f of [8, 0xc, 0x10]) {
+        const t = g[e] === null || f === 0x10 ? null : V.at(g[e] + f);
+        if (h[e] === null) { if (t !== null || g[e] !== null && f === 0x10 && V.w(g[e] + f)) return false; continue; }
+        if (!tied(t)) return false;
+        if (t !== null) todo.push({ at: h[e] + f, from: V, to: t, piece: i }); else if (f === 0x10 ? A.w(h[e] + f) !== (g[e] === null ? 0 : V.w(g[e] + f)) : A.at(h[e] + f) !== null) todo.push({ at: h[e] + f, word: f === 0x10 && g[e] !== null ? V.w(g[e] + f) : 0, piece: i });
+      } }
+    x.forEach((o, e) => { flag(o, y[e]); for (const b of BONE) d.setUint32(0x20 + y[e] + b, V.w(o + b)); });
+    for (const t of todo) if (!plan.some(z => z.at === t.at)) plan.push(t);
+    if (!graphSame(V, V.at(p + 0x28), A, A.at(q + 0x28)) && !plan.some(z => z.at === q + 0x28)) plan.push(V.at(p + 0x28) !== null ? { at: q + 0x28, from: V, to: V.at(p + 0x28), piece: i } : { at: q + 0x28, word: 0, piece: i });
+    for (const [g, z] of ties) mine.set(g, z);
+    note.motion.push([i, k]); return true;
+  };
+  /* a background piece that Animelee moves its own way: its motion stays, and where the game waits for it, it lasts as long as Melee's */
+  const lasting = new Map();
+  const timed = (p, q, k) => {
+    const x = bonesCounted(V, V.at(p))[k], m = listed(V, V.at(p + 4)), n = listed(A, A.at(q + 4)), todo = []; if (!x || m.length !== n.length) return false;
+    for (let c = 0; c < m.length; c++) {
+      const g = counted(V, m[c], 0, 4).map(w => w[w.length - 1])[k], h = counted(A, n[c], 0, 4).map(w => w[w.length - 1])[k]; if (g !== m[c] + k * 0x14 || h !== n[c] + k * 0x14) return false;	/* (the game takes the k-th in a row) */
+      const e = V.at(g + 8), f = A.at(h + 8); if (e === null || f === null) return false;
+      const to = V.w(e) + ':' + V.w(e + 4), was = A.w(f) + ':' + A.w(f + 4); if (to === was) { if (lasting.has(f) && lasting.get(f) !== to) return false; lasting.set(f, to); continue; }
+      if (A.at(f + 8) !== null || lasting.has(f) && lasting.get(f) !== to) return false;	/* (only a motion that stands still can be made longer or shorter) */
+      lasting.set(f, to); todo.push([f, V.w(e), V.w(e + 4)]);
+    }
+    for (const [f, a, b] of todo) { d.setUint32(0x20 + f, a); d.setUint32(0x20 + f + 4, b); }
+    return true;
+  };
+  const snap = b => { for (const p of b.pairs) if (p.most <= NEAR) for (const o of BONE) d.setUint32(0x20 + p.a + o, V.w(p.v + o)); };
+  for (const [i, p, q] of pieces) {
+    if (!graphSame(V, V.at(p + 0x20), A, A.at(q + 0x20)) || V.w(p + 0x24) !== A.w(q + 0x24)) { bad.push('piece ' + i + ' floors'); continue; }
+    const j = V.at(p), g = A.at(q), used = bonesUsed(V, i, p, known);
+    if (j === null || g === null) { if (j !== g) { note.shape.push(i); normal(i, p, q, 'none'); } continue; }
+    const b = pairBones(V, j, A, g), waits = (known && known.waits[i]) || [];
+    if (!b) {
+      note.shape.push(i);
+      if (!known) { normal(i, p, q, 'shape'); continue; }
+      const why = [], off = [...used].filter(k => !samePlace(V, p, B, q, k) && why.push(because)); if (off.length) note.why = [...(note.why || []), [i, ...why.slice(0, 4)]]; if (off.length && !off.every(k => steer(i, p, q, k))) { normal(i, p, q, ['bones ' + off.join(), bonesCounted(V, j).length, bonesCounted(B, g).length, ...why.slice(0, 4)]); continue; }
+      if (waits.some(k => !sameWait(V, p, B, q, k))) normal(i, p, q, 'wait');
+      continue;
+    }
+    note.off += b.off; if (b.far.length) { note.far.push([i, b.pairs.length, b.far.map(x => [b.pairs.indexOf(x), +x.most.toFixed(4)]).slice(0, 12)]); if (used.size) { normal(i, p, q, 'moved'); continue; } }
+    const meant = fits(b);
+    const other = b.pairs.map((x, k) => [k, x.v, x.a]).filter(([, x, y]) => (V.w(x + 4) ^ A.w(y + 4)) & MATRIX);
+    if (other.length) note.flags.push([i, b.pairs.length, other.slice(0, 40).map(([k, x, y]) => [k, V.w(x + 4).toString(16), A.w(y + 4).toString(16)])]);
+    if (other.some(([, x, y]) => (V.w(x + 4) ^ A.w(y + 4)) & 0x5020)) { normal(i, p, q, 'flags'); continue; }
+    if (other.length) { const to = new Map(b.pairs.map(x => [x.v, x.a])), all = bonesCounted(V, j); for (const k of used) for (const o of all[k] || []) flag(o, to.get(o)); }
+    if (b.pairs.some(x => !graphSame(V, V.at(x.v + 0x3c), A, A.at(x.a + 0x3c), meant) || V.w(x.v + 4) & 0x4000 && !graphSame(V, V.at(x.v + 0x10), A, A.at(x.a + 0x10)))) { normal(i, p, q, 'ties'); continue; }
+    snap(b); for (const x of b.pairs) mine.set(x.v, x.a);
+    const moves = !graphSame(V, V.at(p + 4), A, A.at(q + 4), meant), loops = !graphSame(V, V.at(p + 0x28), A, A.at(q + 0x28));
+    if (known && moves && [...used].every(k => samePlace(V, p, B, q, k)) && waits.every(k => timed(p, q, k))) {
+      note.own = [...(note.own || []), i];
+      if (loops && waits.length) plan.push(V.at(p + 0x28) !== null ? { at: q + 0x28, from: V, to: V.at(p + 0x28), piece: i } : { at: q + 0x28, word: 0, piece: i });
+      continue;
+    }
+    if (moves) note.moves.push(i); if (loops) note.loops.push(i);
+    for (const [f, on] of [[4, moves || waits.length], [0x28, loops]]) if (on) { if (V.at(p + f) !== null) plan.push({ at: q + f, from: V, to: V.at(p + f), piece: i }); else if (A.at(q + f) !== null) plan.push({ at: q + f, word: 0, piece: i }); }
+  }
+  if (hv !== null && ha !== null) for (let i = 0, p = V.at(hv), q = A.at(ha); p !== null && q !== null && i < Math.min(V.w(hv + 4), A.w(ha + 4)); i++) {
+    const x = V.at(p + i * 12), y = A.at(q + i * 12), b = x === null || y === null ? null : pairBones(V, x, A, y);
+    const own = x === null ? undefined : pieces.find(([, l]) => V.at(l) === x);	/* (the piece these points hang on) */
+    if (x !== null && swapped.has(x)) plan.push({ at: q + i * 12, from: V, to: x }); else if (own && A.at(own[2]) !== null && A.at(own[2]) !== y) { plan.push({ at: q + i * 12, here: A.at(own[2]) }); note.tied = [...(note.tied || []), own[0]]; } else if (b) { note.off += b.off; snap(b); }
+  }
+  const iv = V.root.has('itemdata') ? V.at(V.root.get('itemdata')) !== null ? V.root.get('itemdata') : null : null, ia = A.root.has('itemdata') ? A.at(A.root.get('itemdata')) !== null ? A.root.get('itemdata') : null : null;
+  if ((iv === null) !== (ia === null)) bad.push('items');
+  else if (iv !== null) for (let k = 0; ; k++) {
+    const p = V.at(iv + k * 4), q = A.at(ia + k * 4);
+    if (p === null && q === null) break;
+    if (p === null || q === null || V.w(p) !== A.w(q) || k > 60) { bad.push('items'); break; }
+    if (graphSame(V, p, A, q)) continue;
+    const x = V.at(p + 4), y = A.at(q + 4), b = isItem(V, x) && isItem(A, y) && itemRules(V, x, A, y) && sameWords(V, V.at(x + 0x10) + 4, A, A.at(y + 0x10) + 4, 8) ? pairBones(V, V.at(V.at(x + 0x10)), A, A.at(A.at(y + 0x10))) : null;
+    if (b && !b.far.length) { snap(b); note.items.push([k, 'look']); }
+    else if (x !== null && y !== null) { plan.push({ at: q + 4, from: V, to: x }); note.items.push([k, 'normal']); } else bad.push('items');
+  }
+  if (bad.length) return { bad, note };
+  let out = plan.length ? rebuild(archive(base), plan, null, [[V, new Map(mine)]]) : base, R = archive(out);
+  if (!R) return { bad: ['check'], note };
+  /* pieces whose bones fit but whose waits don't come out the same: Melee's, too */
+  const now = (X, i) => X.at(h(X) + 8) + i * 0x34, waitsOf = i => (known && known.waits[i]) || [];
+  const late = pieces.filter(([i, p]) => V.at(p) !== null && !note.normal.some(x => x[0] === i) && (waitsOf(i).some(k => !sameWait(V, p, R, now(R, i), k)) || [...bonesUsed(V, i, p, known)].some(k => !samePlace(V, p, R, now(R, i), k))));
+  if (late.length) {
+    for (const [i, p, q] of late) { for (let k = plan.length - 1; k >= 0; k--) if (plan[k].piece === i) plan.splice(k, 1); normal(i, p, q, 'late'); }
+    for (let i = 0, p = V.at(hv), q = A.at(ha); p !== null && i < V.w(hv + 4); i++) if (late.some(([, l]) => V.at(p + i * 12) !== null && V.at(l) === V.at(p + i * 12))) plan.push({ at: q + i * 12, from: V, to: V.at(p + i * 12) });
+    for (const [, p] of late) for (const w of bonesOf(V, V.at(p))) mine.delete(w.o);
+    out = rebuild(archive(base), plan, null, [[V, new Map(mine)]]); R = archive(out); if (!R) return { bad: ['check'], note };
+  }
+  /* the check, on the finished file */
+  const still = stageRulesDiffer(V, R).filter(x => x !== 'itemdata'); if (still.length) return { bad: still, note };
+  if (hv !== null) {
+    if (!sameOwners(V, R)) return { bad: ['points\' pieces'], note };
+    const tr = R.at(h(R) + 8);
+    for (const [i, p] of pieces) {
+      const q = tr + i * 0x34, w = waitsOf(i), used = bonesUsed(V, i, p, known), links = V.at(p + 0x20);
+      if (!graphSame(V, links, R, R.at(q + 0x20)) || V.w(p + 0x24) !== R.w(q + 0x24)) return { bad: ['check floors ' + i], note };
+      if (V.at(p) === null) { if (R.at(q) !== null) return { bad: ['check ' + i], note }; continue; }
+      if ([...used].some(k => !samePlace(V, p, R, q, k)) || w.some(k => !sameWait(V, p, R, q, k))) return { bad: ['check bones ' + i], note };
+      if (note.normal.some(x => x[0] === i) && [0, 4, 8, 0xc, 0x28, 0x2c].some(f => !graphSame(V, V.at(p + f), R, R.at(q + f)))) return { bad: ['check piece ' + i], note };
+      if (!note.shape.includes(i) && !(note.own || []).includes(i)) { const b = pairBones(V, V.at(p), R, R.at(q)); if (!b || [4, 0x28].some(f => !graphSame(V, V.at(p + f), R, R.at(q + f), fits(b)))) return { bad: ['check moves ' + i], note }; }
+    }
+  }
+  if (iv !== null) for (let k = 0, ir = R.root.get('itemdata'); V.at(iv + k * 4) !== null; k++) { const x = V.at(V.at(iv + k * 4) + 4), y = R.at(R.at(ir + k * 4) + 4); if (!graphSame(V, x, R, y) && !(isItem(V, x) && isItem(R, y) && itemRules(V, x, R, y))) return { bad: ['check items'], note }; }
+  return { data: out, note };
+}
+/* the character select screen: Animelee's pictures wherever SD Remix has Melee's */
+function mergeScreen(v, s, a) {
+  const V = archive(v), S = archive(s), A = archive(a); if (!V || !S || !A) return null;
+  const fields = (X, x) => { const r = []; for (let i = x, e = X.end(x); i < e; i += 4) if (X.ptr.has(i)) r.push(i - x); return r; };
+  /* which pairs of structures differ, by themselves or below */
+  const differ = (P, Q, roots) => {
+    const local = new Map(), up = new Map(), todo = roots.map(r => [...r, null]), changed = new Set(), key = (x, y) => x + ':' + y;
+    while (todo.length) {
+      const [x, y, from] = todo.pop(), k = key(x, y); if (from !== null) { if (!up.has(k)) up.set(k, []); up.get(k).push(from); }
+      if (local.has(k)) continue;
+      const f = fields(P, x), g = fields(Q, y), n = P.end(x) - x, m = Q.end(y) - y; let same = f.length === g.length && f.every((z, i) => z === g[i]);
+      if (same) { const skip = new Set(f); for (let i = 0; same && i < Math.max(n, m); i++) if (!skip.has(i & ~3) && (i < n ? P.u[0x20 + x + i] : 0) !== (i < m ? Q.u[0x20 + y + i] : 0)) same = false; }
+      local.set(k, !same);
+      if (f.length === g.length && f.every((z, i) => z === g[i])) for (const z of f) todo.push([P.w(x + z), Q.w(y + z), k]);
+    }
+    const q = [...local].filter(e => e[1]).map(e => e[0]); while (q.length) { const k = q.pop(); if (changed.has(k)) continue; changed.add(k); for (const p of up.get(k) || []) q.push(p); }
+    return { local: (x, y) => local.get(key(x, y)), any: (x, y) => changed.has(key(x, y)), knows: (x, y) => local.has(key(x, y)) };
+  };
+  const names = [...S.root.keys()]; if (names.some(n => !V.root.has(n) || !A.root.has(n))) return null;
+  const VA = differ(V, A, names.map(n => [V.root.get(n), A.root.get(n)])), VS = differ(V, S, names.map(n => [V.root.get(n), S.root.get(n)]));
+  const plan = new Map(), seen = new Set(), count = { took: 0, kept: 0 }, where = { took: [], kept: [] }, tell = (k, at) => { if (where[k].length < 150) where[k].push(at); };
+  const swap = (at, a) => { if (!plan.has(at)) { plan.set(at, { at, from: A, to: a }); count.took++; } };
+  /* one pointer: field `at` of S, and what the three hold there */
+  const visit = (at, v, s, a, way) => {
+    if (!VA.any(v, a)) return;
+    if (!VS.any(v, s)) { if (at !== null) { swap(at, a); tell('took', way); } return; }
+    const k = v + ':' + s + ':' + a; if (seen.has(k)) return; seen.add(k);
+    const f = fields(V, v); if (VA.local(v, a) || VS.local(v, s) && fields(S, s).join() !== f.join() || !f.length) { count.kept++; tell('kept', way); return; }
+    /* a table of pictures and one of their palettes: both of a pair, or neither */
+    if (f.includes(0xc) && f.includes(0x10) && V.end(v) - v >= 0x18) {
+      const n = V.v.getUint16(0x20 + v + 0x14), m = V.v.getUint16(0x20 + v + 0x16), T = (X, x, o) => X.at(x + o), t = [T(V, v, 0xc), T(S, s, 0xc), T(A, a, 0xc), T(V, v, 0x10), T(S, s, 0x10), T(A, a, 0x10)];
+      if (n && n === m && t.every(x => x !== null) && !VA.local(t[0], t[2]) && !VA.local(t[3], t[5]) && !VS.local(t[0], t[1]) && !VS.local(t[3], t[4])) {
+        for (let i = 0; i < n; i++) { const g = t.map(x => x + i * 4), X = [V, S, A, V, S, A], w = g.map((o, j) => X[j].at(o)); if (w.some(x => x === null)) continue;
+          if (VS.any(w[0], w[1]) || VS.any(w[3], w[4])) { if (VA.any(w[0], w[2]) || VA.any(w[3], w[5])) { count.kept++; tell('kept', way + '#' + i); } continue; }
+          if (VA.any(w[0], w[2]) || VA.any(w[3], w[5])) { swap(g[1], w[2]); swap(g[4], w[5]); tell('took', way + '#' + i); } }
+        for (const o of f) if (o !== 0xc && o !== 0x10) visit(s + o, V.w(v + o), S.w(s + o), A.w(a + o), way + '.' + o.toString(16));
+        return;
+      }
+    }
+    /* a picture and its palette hang side by side on one structure: not one of each */
+    const kids = f.map(o => [s + o, V.w(v + o), S.w(s + o), A.w(a + o), way + '.' + o.toString(16)]), leaf = x => fields(V, x).every(o => !fields(V, V.w(x + o)).length);
+    if (kids.some(([, x, y, z]) => leaf(x) && VS.any(x, y) && VA.any(x, z))) { for (const c of kids) if (leaf(c[1])) { if (VA.any(c[1], c[3])) { count.kept++; tell('kept', c[4]); } } else visit(...c); return; }
+    for (const c of kids) visit(...c);
+  };
+  for (const n of names) visit(null, V.root.get(n), S.root.get(n), A.root.get(n), n);
+  if (!plan.size) return null;
+  const out = rebuild(S, [...plan.values()]), R = archive(out); if (!R) return null;
+  /* the check: the same tree but for the places swapped, and those as Animelee has them */
+  const done = new Set(), todo = names.map(n => [S.root.get(n), R.root.get(n)]);
+  while (todo.length) { const [x, y] = todo.pop(), k = x + ':' + y; if (done.has(k)) continue; done.add(k); const f = fields(S, x); if (f.join() !== fields(R, y).slice(0, f.length).join()) return null;
+    for (const o of f) if (plan.has(x + o)) { const p = plan.get(x + o); if (!graphSame(A, p.to, R, R.w(y + o))) return null; } else todo.push([S.w(x + o), R.w(y + o)]); }
+  return { data: out, took: count.took, kept: count.kept, where };
+}
+/* an archive without its pictures: every long stretch of plain data becomes a short fingerprint. For the report */
+function bare(X) {
+  const out = new Uint8Array(X.u), d = new DataView(out.buffer);
+  for (const x of X.st) { const e = X.end(x); if (e - x < 768) continue; let any = false; for (let i = x; i < e && !any; i += 4) any = X.ptr.has(i) || X.ext.has(i); if (any) continue; let p = 0x811c9dc5, q = 7, z = e; while (z > x && !X.u[0x1f + z]) z--; for (let i = x; i < z; i++) { const b = X.u[0x20 + i]; p = Math.imul(p ^ b, 0x01000193) >>> 0; q = (Math.imul(q, 31) + b) >>> 0; } out.fill(0, 0x20 + x, 0x20 + e); d.setUint32(0x20 + x, p); d.setUint32(0x24 + x, q); }
+  return out;
+}
+/* a copy of an archive laid out so that nothing lies in the given windows [[from, to]]: what would reach into one goes behind it,
+   and pictures from further on fill the room before it */
+function clearOf(X, windows) {
+  const list = X.st.filter(o => o < X.data).map(o => [o, X.end(o)]), plain = ([o, e]) => { for (let i = o; i < e; i += 4) if (X.ptr.has(i) || X.ext.has(i)) return false; return true; };
+  if (list.length && list[0][0] > 0) list.unshift([0, list[0][0]]);
+  const last = Math.max(...windows.map(w => w[1])), pool = list.filter(x => x[0] >= last && x[1] - x[0] >= 256 && x[1] - x[0] < 16384 && plain(x)).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])), put = new Map(), moved = [];
+  const fit = (at, o) => at + (((o - at) % 32) + 32) % 32; let at = 0;
+  for (const x of list) {
+    if (put.has(x[0])) continue;
+    for (;;) {
+      const p = fit(at, x[0]), w = windows.find(([f, t]) => f < p + x[1] - x[0] && t > p); if (!w) { put.set(x[0], p); at = p + x[1] - x[0]; break; }
+      for (;;) { const y = pool.find(y => !put.has(y[0]) && y !== x && fit(at, y[0]) + y[1] - y[0] <= w[0]); if (!y) break; put.set(y[0], fit(at, y[0])); at = put.get(y[0]) + y[1] - y[0]; moved.push(y[0]); }
+      at = Math.max(at, w[1]);
+    }
+  }
+  const len = Math.ceil(at / 32) * 32, to = o => { if (put.has(o)) return put.get(o); let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m][0] <= o) lo = m + 1; else hi = m; } return put.get(list[lo - 1][0]) + o - list[lo - 1][0]; };
+  const tail = X.u.subarray(0x20 + X.data + X.ptr.size * 4), rel = [...X.ptr].map(o => [to(o), to(X.w(o))]).sort((a, b) => a[0] - b[0]), out = new Uint8Array(0x20 + len + rel.length * 4 + tail.length), d = new DataView(out.buffer);
+  out.set(X.u.subarray(0, 0x20)); d.setUint32(0, out.length); d.setUint32(4, len);
+  for (const [o, e] of list) out.set(X.u.subarray(0x20 + o, 0x20 + e), 0x20 + put.get(o));
+  rel.forEach(([f, t], k) => { d.setUint32(0x20 + f, t); d.setUint32(0x20 + len + k * 4, f); });
+  for (const c of X.chains) for (let k = 0; k + 1 < c.length; k++) d.setUint32(0x20 + to(c[k]), to(c[k + 1]));
+  const nt = 0x20 + len + rel.length * 4; out.set(tail, nt); [...X.root.values()].forEach((o, k) => d.setUint32(nt + k * 8, to(o))); X.chains.forEach((c, k) => { if (c.length) d.setUint32(nt + (X.root.size + k) * 8, to(c[0])); });
+  return { data: out, moved: moved.length, put };
+}
+/* The character select screen, Animelee's as a whole, with what SD Remix changed in Melee's put in where Animelee has left it as it was.
+   Only when SD Remix changed numbers and pictures alone. HOT: where SD Remix's program writes four colours into this file as it lies
+   in memory (its "CSS Colors"), and the same with the file 0x2400 further up, as on the online screen: nothing may lie there */
+const HOT = [0x92c, 0x348e6c, 0x348f2c, 0x348fec].flatMap(o => [o, o - 0x2400]).filter(o => o > 0).map(o => [o & ~31, (o & ~31) + 32]).sort((a, b) => a[0] - b[0]);
+function dressScreen(v, s, a) {
+  const V = archive(v), S = archive(s), A = archive(a); if (!V || !S || !A || [...V.root.keys()].join() !== [...S.root.keys()].join() || [...V.root.keys()].join() !== [...A.root.keys()].join()) return null;
+  const seen = new Set(), edits = new Map(), partner = new Map(), note = { put: [], both: [], gone: [] }, todo = [...V.root.keys()].map(n => [V.root.get(n), S.root.get(n), A.root.get(n), n]);
+  const fields = (X, x) => { const f = []; for (let i = x, e = X.end(x); i < e; i += 4) if (X.ptr.has(i)) f.push(i - x); return f; }, byte = (X, x, i) => x + i < X.end(x) ? X.u[0x20 + x + i] : 0, word = (X, x, i) => (byte(X, x, i) << 24 | byte(X, x, i + 1) << 16 | byte(X, x, i + 2) << 8 | byte(X, x, i + 3)) >>> 0;
+  while (todo.length) {
+    const [x, y, z, way] = todo.pop(), k = x + ':' + y + ':' + z; if (seen.has(k)) continue; seen.add(k);
+    const f = fields(V, x), skip = new Set(f), n = Math.max(V.end(x) - x, S.end(y) - y); if (f.join() !== fields(S, y).join()) return null;
+    if (z !== null) { if (!partner.has(z)) partner.set(z, new Set()); partner.get(z).add(x); }
+    const mine = []; for (let i = 0; i < n; i += 4) if (!skip.has(i) && word(V, x, i) !== word(S, y, i)) mine.push(i);
+    if (mine.length) {
+      if (z === null) note.gone.push(way);
+      else if (!f.length && n >= 256) { let same = true; for (let i = 0, m = Math.max(n, A.end(z) - z); same && i < m; i++) same = byte(V, x, i) === byte(A, z, i); if (same && A.end(z) - z >= S.end(y) - y) { edits.set(z, { bytes: S.u.subarray(0x20 + y, 0x20 + S.end(y)) }); note.put.push(way); } else note.both.push(way); }
+      else for (const i of mine) if (z + i + 4 <= A.end(z) && !A.ptr.has(z + i) && word(A, z, i) === word(V, x, i)) { if (!edits.has(z)) edits.set(z, { words: [] }); edits.get(z).words.push([i, word(S, y, i)]); note.put.push(way + '@' + i.toString(16)); } else note.both.push(way + '@' + i.toString(16));
+    }
+    for (const o of f) todo.push([V.w(x + o), S.w(y + o), z !== null && A.ptr.has(z + o) ? A.w(z + o) : null, way + '.' + o.toString(16)]);
+  }
+  for (const z of edits.keys()) if (partner.get(z).size > 1) return null;	/* (Animelee uses one picture where Melee has two) */
+  const base = new Uint8Array(a), d = new DataView(base.buffer);
+  for (const [z, e] of edits) if (e.bytes) base.set(e.bytes, 0x20 + z); else for (const [i, w] of e.words) d.setUint32(0x20 + z + i, w);
+  const B = archive(base), r = clearOf(B, HOT), R = archive(r.data); if (!R) return null;
+  /* the check: Animelee's file but for those changes, and the windows are empty */
+  for (const [from, to] of HOT) for (let i = from; i < to; i++) if (R.u[0x20 + i]) return null;
+  for (const [o, p] of r.put) if (HOT.some(([f, t]) => f < p + B.end(o) - o && t > p)) return null;
+  for (const n of B.root.keys()) if (!graphSame(B, B.root.get(n), R, R.root.get(n))) return null;
+  return { data: r.data, note, moved: r.moved };
+}
+/* the same archive made longer by some whole words at the end of its data: things loaded after it then lie where they always do */
+function longer(a, size) {
+  const X = archive(a), n = size - a.length; if (!X || n <= 0 || n % 4) return a;
+  const out = new Uint8Array(size), at = 0x20 + X.data; out.set(a.subarray(0, at)); out.set(a.subarray(at), at + n); const d = new DataView(out.buffer); d.setUint32(0, size); d.setUint32(4, X.data + n);
+  const R = archive(out); return R && [...X.root.keys()].every(k => graphSame(X, X.root.get(k), R, R.root.get(k))) ? out : a;
+}
+/* a fighter's model: bones that are off by rounding go back to where Melee has them */
+function mendSkin(v, a) {
+  const V = archive(v), A = archive(a), f = X => { const n = [...X.root.keys()].find(n => /_joint$/.test(n)); return n === undefined ? null : X.root.get(n); }; if (!V || !A) return null;
+  const x = f(V), y = f(A), b = x === null || y === null ? null : pairBones(V, x, A, y); if (!b || b.far.length || !b.off) return null;
+  const out = new Uint8Array(a), d = new DataView(out.buffer); for (const p of b.pairs) for (const o of BONE) d.setUint32(0x20 + p.a + o, V.w(p.v + o));
+  return out;
+}
+/* a model's number of parts, and the highest part number that the lists of a hat's file name */
+const partsOf = (X, j) => j === null ? 0 : bonesOf(X, j).reduce((n, b) => { if (!(X.w(b.o + 4) & 0x4020)) for (let q = X.at(b.o + 0x10), i = 0; q !== null && i < 500; q = X.at(q + 4), i++) n++; return n; }, 0);
+function mostPart(X, x) {
+  let most = -1; const t = X.at(x + 8), n = X.w(x + 4);
+  for (let i = 0; t !== null && i < 4 && t + i * 4 < X.end(t); i++) { const l = X.at(t + i * 4); for (let m = 0; l !== null && m < n; m++) { const u = X.at(l + m * 8 + 4); for (let s = 0; u !== null && s < X.w(l + m * 8); s++) { const d = X.at(u + s * 8 + 4); for (let k = 0; d !== null && k < X.w(u + s * 8); k++) most = Math.max(most, X.u[0x20 + d + k]); } } }
+  return most;
+}
+/* an effects file: are the particles' commands Melee's? (they use up random numbers) */
+function effectNote(V, A) {
+  const f = X => X && X.root.size ? [...X.root].find(([n]) => /DataTable$/.test(n)) : null, v = f(V), a = f(A); if (!v || !a) return { read: false };
+  const p = V.at(v[1]), q = A.at(a[1]); if (p === null || q === null) return { commands: p === q ? 'none' : 'differ' };
+  const n = V.end(p) - p, m = A.end(q) - q, x = V.u.subarray(0x20 + p, 0x20 + p + n), y = A.u.subarray(0x20 + q, 0x20 + q + m); if (n !== m) return { commands: 'length', lens: [n, m] };
+  const r = ranges(x, y, 8); return { commands: r.length ? r.length + ' places' : 'same', at: r.slice(0, 60).map(([i, j]) => [i, [...x.subarray(i, Math.min(j, i + 24))].join(' '), [...y.subarray(i, Math.min(j, i + 24))].join(' ')]) };
+}
+/* a fighter's file that only Animelee changes: do its items keep Melee's numbers? */
+function itemsLookOnly(V, A, who) {
+  const f = X => { const r = [...X.root].find(([n]) => /^ftData/.test(n)); return r ? X.at(r[1] + 0x48) : null; }, v = f(V), a = f(A);
+  if (v === null || a === null) return v === a;
+  for (let k = 0, n = Math.max(V.end(v) - v, A.end(a) - a) >> 2; k < n; k++) {
+    const x = V.at(v + k * 4), y = A.at(a + k * 4);
+    if (graphSame(V, x, A, y)) continue;
+    if (x === null || y === null || !isItem(V, x) || !isItem(A, y) || !itemRules(V, x, A, y)) return false;
+    const b = pairBones(V, V.at(V.at(x + 0x10)), A, A.at(A.at(y + 0x10))); if (!b || b.pairs.some(p => p.most > 0) && !(MOVED[who] || []).includes(k)) return false;
+  }
+  return true;
+}
+
+const SLIPPI = /^(MnExtAll|MnMaAll|MnSlMap|MnSlMop|SdMenu|SdSlChr|GmTou1p|GmTou2p|IfVsCam)\./i;	/* Slippi's menus are made from these */
+const MATCH = /^(PlCo\.dat|Pl[A-Z][a-z]AJ\.dat|ItCo\..*|PdPm\.dat)$/;	/* moves, items: the match is computed from them */
+const HAT = /^PlKbCp[A-Z][a-z]\.dat$/, FIGHTER = /^Pl([A-Z][a-z])\.dat$/, SKIN = /^Pl([A-Z][a-z])([A-Z][a-z])(Cp[A-Z][a-z])?\.(dat|usd)$/, STAGE = /^Gr[A-Za-z0-9]+\.(dat|usd|[0-9]+at)$/;
+const EXPANSION = /^Gr(Cs|Ot|Mc|Rc|Gd|Gb|Yt|Gr|Fs|I1|I2|Fz)\./;	/* Stage Expansion writes into these at fixed places */
+const LOOKS = new Set([0x8, 0x20, 0x48]);	/* a fighter's file: its body parts, its shield, its own items */
+
+async function check(V, S, A, progress) {
+  const report = { tool: 'animelee-6', titles: [V.title, S.title, A.title], sizes: [V.f.size, S.f.size, A.f.size], files: [V.files.size, S.files.size, A.files.size], took: [], kept: [], added: [], gone: [], program: null };
+  const total = [...A.files].reduce((n, [k, e]) => n + (V.files.has(k) && V.files.get(k).len === e.len ? e.len : 0), 0) || 1; let done = 0;
+  const tick = n => { done += n; progress(done / total); }, use = new Map(), changed = [];
+  report.program = await same(V, { off: V.dolOff, len: V.dolLen }, A, { off: A.dolOff, len: A.dolLen }) ? 'same' : 'changed';
+  for (const [name, e] of A.files) {
+    const o = V.files.get(name);
+    if (!o) { report.added.push([name, e.len]); continue; }
+    if (!await same(V, o, A, e, tick)) changed.push(name);
+  }
+  for (const name of V.files.keys()) if (!A.files.has(name)) report.gone.push(name);
+  const held = new Set();	/* (the report names files and says what differs: it never carries any of a game's data) */
+  const keep = (name, why, more) => report.kept.push({ name, why, lens: [V, S, A].map(i => i.files.has(name) ? i.files.get(name).len : null), ...more });
+  const take = (name, kind, more, data) => { use.set(name, data ? { data } : { iso: A }); report.took.push({ name, kind, lens: [V.files.get(name).len, A.files.get(name).len], ...more }); };
+  const safely = f => { try { return f(); } catch (e) { (report.errors = report.errors || []).push(String(e && e.stack || e).slice(0, 400)); return null; } };
+  const isRemix = async name => !S.files.has(name) || !await same(V, V.files.get(name), S, S.files.get(name));
+  /* the fighters' own files first: they decide about the skins */
+  const order = changed.map(n => [n, n.split('/').pop()]).sort((a, b) => (FIGHTER.test(b[1]) ? 1 : 0) - (FIGHTER.test(a[1]) ? 1 : 0));
+  for (const [name, base] of order) {
+    if (!S.files.has(name)) { keep(name, 'not-in-remix'); continue; }
+    if (SLIPPI.test(base)) { keep(name, 'slippi-menu'); continue; }
+    const remix = await isRemix(name), get = () => Promise.all([whole(V, name), whole(S, name), whole(A, name)]);
+    if (MATCH.test(base)) { keep(name, 'match', { remix }); continue; }
+    let m = base.match(FIGHTER);
+    if (m) {
+      const [v, s, a] = await get(), V = archive(v), A = archive(a), fields = safely(() => fighterFields(V, A)), parts = !fields || fields.includes(8), more = { remix, fields };
+      const r = parts ? null : safely(() => mergeFighter(v, s, a, m[1]));
+      if (r) { take(name, 'fighter', { ...more, items: r.items, left: r.left, size: r.data.length }, r.data); continue; }
+      if (!remix && fields && fields.every(o => LOOKS.has(o)) && safely(() => itemsLookOnly(V, A, m[1]))) take(name, 'fighter', more);
+      else { if (parts) held.add(m[1]); keep(name, 'fighter', more); }
+      continue;
+    }
+    m = base.match(SKIN);
+    if (m) {
+      const [v, , a] = remix ? [null, null, null] : await get(), note = remix ? {} : modelNote(archive(v), archive(a));
+      if (remix) keep(name, 'remix'); else if (held.has(m[1]) || m[3] && held.has('Kb')) keep(name, 'skin-waits', note); else if (note.shape === false || note.moved > NEAR) keep(name, 'skin-bones', note); else take(name, 'skin', note, note.off ? safely(() => mendSkin(v, a)) : null);
+      continue;
+    }
+    if (STAGE.test(base)) {
+      if (remix) { keep(name, 'remix'); continue; }
+      const [v, , a] = await get(), r = safely(() => mendStage(v, a, base)) || { bad: ['error'] };
+      if (r.bad) keep(name, 'stage-match', { differ: r.bad, note: r.note }); else if (EXPANSION.test(base) && !inPlace(archive(v), archive(r.data))) keep(name, 'stage-expansion', { note: r.note }); else take(name, 'stage', { note: r.note, size: r.data.length }, r.data);
+      continue;
+    }
+    if (HAT.test(base)) {
+      const [v, s, a] = await get(), r = safely(() => mergeHat(v, s, a)); if (r) { take(name, 'other', { hat: true, size: r.data.length }, r.data); continue; }
+      const V = archive(v), A = archive(a), x = V && V.root.size === 1 ? [...V.root.values()][0] : null, y = A && A.root.size === 1 ? [...A.root.values()][0] : null;
+      let rest = !remix && x !== null && y !== null && mostPart(V, x) < partsOf(A, A.at(y)); for (let o = 4; rest && o < V.end(x) - x; o += 4) rest = V.ptr.has(x + o) || A.ptr.has(y + o) ? graphSame(V, V.at(x + o), A, A.at(y + o)) : V.w(x + o) === A.w(y + o);
+      if (rest) take(name, 'other', { hat: 'whole' }); else keep(name, remix ? 'remix' : 'fighter'); continue;
+    }
+    if (remix) {
+      if (/^MnSlChr\./i.test(base)) { const [v, s, a] = await get(), room = Math.max(s.length, a.length) + 16384, w = safely(() => dressScreen(v, s, a)); if (w && w.data.length <= room) { take(name, 'other', { whole: w.note, moved: w.moved, size: w.data.length }, w.data); continue; }
+        const r = safely(() => { const m = mergeScreen(v, s, a); if (m) m.data = clearOf(archive(m.data), HOT).data; return m; }); if (r && archive(r.data) && r.data.length <= room) { take(name, 'other', { merged: [r.took, r.kept], where: r.where, size: r.data.length }, r.data); continue; } }
+      keep(name, 'remix'); continue;
+    }
+    if (/^IfAll\./i.test(base)) { const [v, , a] = await get(); if (!stockIconsThere(archive(v), archive(a))) { keep(name, 'slippi-menu'); continue; } if (a.length < v.length) { const l = longer(a, v.length); if (l !== a) { take(name, 'other', { longer: v.length }, l); continue; } } }
+    if (/^Ef/.test(base)) { const [v, , a] = await get(); take(name, 'other', { effects: safely(() => effectNote(archive(v), archive(a))) }); continue; }
+    take(name, 'other');
+  }
+  report.held = [...held];
+  return { use, report };
+}
+
+/* SD Remix's disc with the files of `use` in the place of its own, as a list of pieces */
+function layout(S, use) {
+  const up = n => Math.ceil(n / ALIGN) * ALIGN, list = [...S.files].map(([name, e]) => { const r = use.get(name); return { name, entry: e.entry, at: e.off, src: !r ? { f: S.f, off: e.off, len: e.len } : r.data ? { data: r.data, len: r.data.length } : { f: r.iso.f, off: r.iso.files.get(name).off, len: r.iso.files.get(name).len } }; }).sort((a, b) => a.at - b.at || a.entry - b.entry);
+  const start = up(Math.max(S.loaderEnd < 0x400000 ? S.loaderEnd : 0x2440, S.dolOff + S.dolLen, S.fstOff + S.fst.length)), swapped = [];
+  const movies = list.filter(x => /(^|\/)Mv[^/]*\.mth$/i.test(x.name)), little = movies.reduce((a, b) => !a || b.src.len < a.src.len ? b : a, null);
+  const rank = x => { const n = x.name.split('/').pop(); return /^MvOmake/i.test(n) ? 0 : /^MvHowto/i.test(n) ? 1 : /^MvOpen/i.test(n) ? 3 : 2; };
+  const spare = movies.filter(x => x !== little).sort((a, b) => rank(a) - rank(b) || b.src.len - a.src.len);
+  for (;;) {
+    const fst = new Uint8Array(S.fst), t = new DataView(fst.buffer), placed = new Map(), pieces = []; let at = start;
+    for (const x of list) {
+      const s = x.src, k = s.data ? x.name : (s.f === S.f ? 'S' : 'A') + s.off + ':' + s.len;
+      let p = placed.get(k);
+      if (p === undefined) { p = at; placed.set(k, p); if (s.len) { pieces.push({ at: p, ...s }); at = up(p + s.len); } }
+      t.setUint32(x.entry * 12 + 4, p); t.setUint32(x.entry * 12 + 8, s.len);
+    }
+    if (at <= LIMIT) return { fst, pieces, start, end: at, swapped, size: LIMIT, src: new Map(list.map(x => [x.name, x.src])) };
+    const x = spare.shift();
+    if (!x) throw new Error('This does not fit on a GameCube disc: it is ' + Math.ceil((at - LIMIT) / 1048576) + ' MB too big, even with the videos cut. Save the report and attach it to an issue on GitHub.');
+    x.src = { ...little.src }; swapped.push(x.name);
+  }
+}
+/* the whole image as Blobs, in order; those of the ISOs are only references to them */
+function blobs(S, L) {
+  const out = [S.f.slice(0, S.fstOff), new Blob([L.fst]), S.f.slice(S.fstOff + S.fst.length, L.start)]; let at = L.start;
+  const none = new Blob([new Uint8Array(1 << 20)]), zeros = n => { while (n > 0) { const k = Math.min(n, 1 << 20); out.push(none.slice(0, k)); n -= k; } };
+  for (const p of L.pieces) { zeros(p.at - at); out.push(p.data ? new Blob([p.data]) : p.f.slice(p.off, p.off + p.len)); at = p.at + p.len; }
+  zeros(L.size - at);
+  return out;
+}
+/* reads the finished image back: its file list, and the start and end of every file */
+async function verify(f, S, L) {
+  if (f.size !== LIMIT) throw new Error('The new ISO is not whole (' + f.size + ' bytes).');
+  const N = await openIso(f);
+  if (N.title !== S.title || N.files.size !== S.files.size) throw new Error('The new ISO could not be read back.');
+  for (const [name, s] of L.src) {
+    const e = N.files.get(name), read = (from, n) => s.data ? s.data.slice(from, from + n) : bytes(s.f, s.off + from, n);
+    if (!e || e.len !== s.len) throw new Error(name + ' is not right in the new ISO.');
+    for (const at of new Set([0, Math.max(0, s.len - 2048)])) { const n = Math.min(2048, s.len - at), [x, y] = await Promise.all([read(at, n), bytes(f, e.off + at, n)]); if (x.length !== y.length || x.some((b, i) => b !== y[i])) throw new Error(name + ' is not right in the new ISO.'); }
+  }
+}
+/* ---- end of core ---- */
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id), iso = {}, NAME = 'SD Remix Animelee.iso'; let done = null;
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const ready = () => { $('go').disabled = !(iso.orig && iso.remix && iso.anime); };
+  const says = { orig: i => /remix/i.test(i.title) ? 'This is SD Remix. Pick your normal Melee here.' : '', remix: i => /SD Remix/.test(i.title) ? '' : 'This is not SD Remix\'s Slippi build: it calls itself "' + i.title + '".', anime: i => /remix/i.test(i.title) ? 'This is SD Remix. Pick the Animelee ISO here.' : i.files.has('MxDt.dat') ? 'This is an m-ex build, which SD Remix can\'t take parts from. Use Animelee\'s Complete Edition.' : '' };
+  for (const k of ['orig', 'remix', 'anime']) $(k).addEventListener('change', async () => {
+    const f = $(k).files[0], n = $(k + 'Note'); iso[k] = null; done = null; n.className = 'note'; n.textContent = ''; $('result').hidden = true; $('status').textContent = ''; ready();
+    if (!f) return;
+    try {
+      const i = await openIso(f);
+      const bad = i.id !== 'GALE01' || i.rev !== 2 ? 'This one says ' + i.id + ', revision ' + i.rev + '. It has to be made from Melee 1.02 (GALE01, revision 2).' : says[k](i);
+      if (bad) throw new Error(bad);
+      if (f !== $(k).files[0]) return;
+      iso[k] = i; n.className = 'note ok'; n.textContent = 'Good: ' + i.files.size + ' files.';
+    } catch (e) { n.className = 'note bad'; n.textContent = e.message || 'This file could not be read.'; }
+    ready();
+  });
+  const busy = on => { for (const k of ['orig', 'remix', 'anime', 'make', 'save']) $(k).disabled = on; $('go').disabled = on; $('bar').hidden = !on; if (on) $('bar').value = 0; else ready(); };
+  const say = (text, cls) => { $('status').className = 'note ' + (cls || ''); $('status').textContent = text; };
+  const WHY = { 'skin-waits': 'Skins kept normal, because these fighters\' own files could not be merged', 'skin-bones': 'Skins kept normal, because their bones are not quite Melee\'s and you could desync', 'stage-match': 'Stages kept normal, because something the match depends on is not quite Melee\'s and you could desync', 'stage-expansion': 'Stages kept normal, because Stage Expansion changes them', remix: 'SD Remix has its own version', 'slippi-menu': 'Slippi\'s online menus need the normal version', match: 'Kept as they are so matches stay in sync', fighter: 'Fighter files both mods change, or that hold more than looks', 'not-in-remix': 'Not in SD Remix' };
+  $('go').addEventListener('click', async () => {
+    busy(true); $('result').hidden = true; say('Comparing. This takes a few minutes, longer from a USB drive.');
+    try {
+      const r = await check(iso.orig, iso.remix, iso.anime, p => { $('bar').value = p; });
+      if (!r.report.took.length && !r.report.kept.length) throw new Error('The Animelee ISO has nothing different in it. Is it the one the installer made?');
+      let L = null, big = ''; try { L = layout(iso.remix, r.use); r.report.swapped = L.swapped; r.report.end = L.end; } catch (e) { big = r.report.tooBig = e.message; }
+      done = { ...r, L };
+      const box = $('lists'); box.textContent = '';
+      const list = (title, names) => { if (!names.length) return; const d = el('details'); d.append(el('summary', title + ' (' + names.length + ')')); const u = el('ul'); for (const n of names) u.append(el('li', n)); d.append(u); box.append(d); };
+      const WHO = { Cl: 'Young Link', Dr: 'Dr. Mario', Lk: 'Link', Ns: 'Ness', Ss: 'Samus', Ys: 'Yoshi', Fx: 'Fox', Fc: 'Falco', Pe: 'Peach', Ca: 'Captain Falcon', Mr: 'Mario', Lg: 'Luigi', Gn: 'Ganondorf', Kb: 'Kirby', Pr: 'Jigglypuff', Pk: 'Pikachu', Pc: 'Pichu', Mt: 'Mewtwo', Zd: 'Zelda', Sk: 'Sheik', Ms: 'Marth', Fe: 'Roy', Dk: 'Donkey Kong', Kp: 'Bowser', Pp: 'Ice Climbers', Nn: 'Ice Climbers', Gw: 'Mr. Game & Watch' };
+      const things = r.report.took.filter(x => x.kind === 'fighter').map(x => { const m = x.name.split('/').pop().match(FIGHTER), n = (x.items || []).length; return (WHO[m[1]] || m[1]) + ' (' + x.name + ')' + (n ? ': ' + n + (n === 1 ? ' item' : ' items') + (x.left.length ? ', ' + x.left.length + ' kept normal' : '') : ''); });
+      const PLACE = { GrIz: 'Fountain of Dreams', GrNBa: 'Battlefield', GrNLa: 'Final Destination', GrOp: 'Dream Land', GrPs: 'Pokémon Stadium', GrSt: 'Yoshi\'s Story', MnSlChr: 'Character select screen' }, named = n => { const t = PLACE[n.split('/').pop().split('.')[0]]; return t ? t + ' (' + n + ')' : n; };
+      const of = k => r.report.took.filter(x => x.kind === k).map(x => x.name);
+      box.append(el('h2', 'From Animelee')); list('Skins', of('skin')); list('Stages', r.report.took.filter(x => x.kind === 'stage').map(x => named(x.name) + (x.note.normal.length ? ': ' + x.note.normal.length + (x.note.normal.length === 1 ? ' piece' : ' pieces') + ' kept normal' : ''))); list('Items', things); list('Everything else', r.report.took.filter(x => x.kind === 'other').map(x => named(x.name)));
+      if (!r.report.took.length) box.append(el('p', 'Nothing.'));
+      if (r.report.kept.length || r.report.added.length) box.append(el('h2', 'Kept from SD Remix'));
+      for (const w in WHY) list(WHY[w], r.report.kept.filter(x => x.why === w).map(x => x.name));
+      list('Extra files of Animelee\'s, not used', r.report.added.map(x => x[0]));
+      if (r.report.program === 'changed') box.append(el('p', 'Animelee also changes the game\'s main program. SD Remix keeps its own, so anything that depends on that will be missing.'));
+      if (L && L.swapped.length) { box.append(el('h2', 'Videos')); box.append(el('p', 'To make room, these play another short video instead: ' + L.swapped.join(', ') + '. Matches are not affected.')); }
+      $('summary').textContent = r.report.took.length + ' files come from Animelee' + (r.report.kept.length ? ', and ' + r.report.kept.length + ' of its files are left out.' : '.');
+      $('result').hidden = false; if (big) say(big, 'bad'); else say('Checked. Nothing has been written yet.');
+    } catch (e) { say('It stopped: ' + (e.message || e), 'bad'); }
+    busy(false); $('make').disabled = !done || !done.L || !done.report.took.length;
+  });
+  const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3600000); };
+  $('make').addEventListener('click', async () => {
+    const parts = blobs(iso.remix, done.L), plain = () => { download(new Blob(parts, { type: 'application/octet-stream' }), NAME); say('Your browser is saving "' + NAME + '" as a download. Keep this page open until that is finished.'); };
+    if (!window.showSaveFilePicker) return plain();
+    let h, w;
+    try { h = await window.showSaveFilePicker({ suggestedName: NAME, types: [{ description: 'GameCube ISO', accept: { 'application/octet-stream': ['.iso'] } }] }); }
+    catch (e) { if (e.name !== 'AbortError') plain(); return; }
+    busy(true); say('Writing the new ISO. Keep this page open.');
+    try {
+      const picked = await h.getFile();
+      for (const k of ['orig', 'remix', 'anime']) if (picked.size && picked.name === iso[k].f.name && picked.size === iso[k].f.size && picked.lastModified === iso[k].f.lastModified) throw new Error('That is one of the three ISOs you picked. Save the new one under another name.');
+      w = await h.createWritable(); let n = 0;
+      for (const p of parts) for (let at = 0; at < p.size; at += 8 << 20) { const c = p.slice(at, at + (8 << 20)); await w.write(await c.arrayBuffer()); n += c.size; $('bar').value = n / done.L.size; }
+      say('Finishing the file.'); await w.close(); w = null;
+      await verify(await h.getFile(), iso.remix, done.L);
+      say('Done. "' + h.name + '" is ready.', 'ok');
+    } catch (e) { if (w) try { await w.abort(); } catch (_) {} say('It stopped: ' + (e.message || e), 'bad'); }
+    busy(false);
+  });
+  $('save').addEventListener('click', () => download(new Blob([JSON.stringify(done.report)], { type: 'application/json' }), 'animelee-report.json'));
+}
+</script>
+</body>
+</html>

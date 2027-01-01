@@ -14,6 +14,7 @@ Play **SD Remix** and **Animelee** online from a real Wii, against a friend on S
 |---|---|---|
 | **Animelee** (Complete Edition) | Use **Direct**, with a friend | Normal Melee 1.02, or Animelee |
 | **[SD Remix](https://sdremix.games)** ("Slippi Rollback" build) | **Direct** only | The same SD Remix image |
+| **SD Remix with Animelee's look** ([make it yourself](#animelees-look-on-sd-remix)) | **Direct** only | SD Remix, with or without the look |
 | **Normal Melee 1.02** | All of Slippi's modes | Normal Melee 1.02 |
 
 - **Animelee changes how Melee looks.** In a comparison of the two images, the fighters' numbers and skeletons, and the tournament stages' floors
@@ -43,9 +44,22 @@ You need a Wii with the Homebrew Channel, a wired USB LAN adapter, an SD card, a
 2. Go to **Online Play > Direct** and enter your friend's connect code.
 3. On the stage select, **L** and **R** switch between SD Remix's two stage pages.
 
-**If something goes wrong**
+### Animelee's look on SD Remix
+
+A page in this fork makes a new ISO from your own three: SD Remix with Animelee's skins, items, tournament stages and character select screen.
+
+1. Download **[Put-Animelee-on-SD-Remix.html](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases/download/v1.10.0-beta.4-sdremix.18/Put-Animelee-on-SD-Remix.html)** and open it in Chrome or Edge.
+2. Pick your three ISOs: clean Melee 1.02, SD Remix, and Animelee (Complete Edition). Press **Check them**.
+3. Press **Make the ISO** and save it. It needs about 1.4 GB.
+4. On the Wii, start the **normal SD Remix** image once with online on. It makes the menus that the new ISO uses too.
+5. Put the new ISO in the card's `games` folder and pick it by its file name. From there it plays like SD Remix.
+
+Your ISOs are only read, and nothing is uploaded. The page itself has no game files in it: please don't share the ISO it makes.
+
+### If something goes wrong
 
 - **"SlippWii could not make Slippi's online menus" with Animelee:** start clean Melee 1.02 with online on, once, then try Animelee again. An update of SlippWii can make this necessary again.
+- **The same message with SD Remix in Animelee's look:** start the normal SD Remix image with online on, once, then try the new one again.
 - **A desync:** check that you both picked the right image, and for SD Remix that your *Stage Expansion* settings match.
 
 ## Extra settings
@@ -74,7 +88,7 @@ All on one Wii with a wired connection, in Direct against Slippi Dolphin.
 | | Result |
 |---|---|
 | **Animelee**, build 18 | 9 short games at about 42 ms of ping. In 8 games, all 8,712 compared frames matched. One desynced; the opponent was on a wrong disc image then, which is the likely cause. |
-| **SD Remix**, build 16 | 6 games, all 72,920 compared frames matched. Build 18 was checked for it on a PC, but it **has not been played online with SD Remix yet**. |
+| **SD Remix with Animelee's look**, build 16 | 6 games, all 72,920 compared frames matched. Build 18 was checked for it on a PC, but it **has not been played online with SD Remix yet**. |
 
 More about SD Remix: [`docs/SD_REMIX.md`](docs/SD_REMIX.md).
 
