@@ -1,30 +1,94 @@
-# SlippWii + SD Remix (an unofficial fork)
+# SlippWii + SD Remix and Animelee (an unofficial fork)
+
+Play **SD Remix** and **Animelee** online from a real Wii, against a friend on Slippi Dolphin. Normal Melee works too.
 
 > [!NOTE]
-> **This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii).** It is SlippWii 1.9.1 with some additions by
-> TheBrandNewUsername, written with an AI agent (Claude). 2gifts does not maintain it.
->
-> **What it adds**
->
-> - **[SD Remix](https://sdremix.games) online**: its "Slippi Rollback" build in Direct, against a friend on Slippi Dolphin with
->   the same disc image. Melee plays as before. See [`docs/SD_REMIX.md`](docs/SD_REMIX.md).
-> - For SD Remix, UnclePunch's Gecko codes as settings: **Stage Expansion** (it changes the game, so both players need it, or
->   neither), **HUD Transparency** and **Smaller Ready, GO!**
-> - For both games: **mono** sound, **PAL Stock Icons** and **Turn Green** (UnclePunch's too), and **n0ne spike**, the bat's sound for
->   the body hit of Captain Falcon's down air. Your opponent does not need them.
-> - **Night Mode**: the menus with a black background and light text. **Warm Screen**: less blue in the menus and the game, for late nights.
->
-> **Download:** [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases). Install the normal SlippWii first, as
-> below; this one then goes beside it as an app of its own. The zip has a README with the steps.
->
-> **Updates:** *Check for Updates* only knows 2gifts' releases, which update the normal SlippWii. New versions of this fork have to be
-> downloaded from its releases by hand.
->
-> **Problems with this fork?** Report them [here, on this fork's Issues page](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/issues),
-> with what you did, what happened and the newest log from `slippwii/logs`. They are not 2gifts' to fix, nor the Slippi or SD Remix
-> teams', so please don't report them there. If the normal SlippWii has the same problem, what is below applies.
->
-> The rest of this page is SlippWii's own, with the settings above added.
+> This is a fork of [2gifts' SlippWii](https://github.com/2gifts/SlippWii) with additions by TheBrandNewUsername, written with an AI
+> agent (Claude). The newest version is **test build 18**, made from SlippWii 1.10.0-beta.4. It is a test build of a beta: back up your SD card first.
+
+**[Download test build 18](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases)**
+
+## What you can play
+
+| Disc image | Online modes | What your opponent needs |
+|---|---|---|
+| **Animelee** (Complete Edition) | Use **Direct**, with a friend | Normal Melee 1.02, or Animelee |
+| **[SD Remix](https://sdremix.games)** ("Slippi Rollback" build) | **Direct** only | The same SD Remix image |
+| **Normal Melee 1.02** | All of Slippi's modes | Normal Melee 1.02 |
+
+- **Animelee changes how Melee looks.** In a comparison of the two images, the fighters' numbers and skeletons, and the tournament stages' floors
+  and ledges, were Melee's own. So it plays against normal Melee. It does not play against SD Remix.
+- **SD Remix changes the game itself**, so both players need the same image.
+- For Ranked, use a clean, unmodified Melee 1.02 image.
+
+## Set it up
+
+You need a Wii with the Homebrew Channel, a wired USB LAN adapter, an SD card, a Slippi account and your own disc images. No game files are included here.
+
+1. **Install the normal [SlippWii](https://github.com/2gifts/SlippWii/releases)** ([steps below](#install)) and start a **clean Melee 1.02** image with it once. Check that
+   Online Play works. Don't skip this: it makes Slippi's menus, and Animelee uses the same ones.
+2. **Download the zip** from [this fork's releases](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/releases) and copy its `apps` folder onto the SD card. The normal SlippWii stays as it is.
+3. **Put your disc images** in the card's `games` folder.
+4. In the Homebrew Channel, start **SlippWii + SD Remix (test)**.
+
+**To play Animelee**
+
+1. Pick it in the game list. It can have the same title as normal Melee, so go by the file name shown above the list.
+2. If SlippWii starts checking the disc image, press **B** to skip. If it says *Unknown ISO*, press **A** to continue.
+3. Go to **Online Play > Direct** and enter your friend's connect code.
+
+**To play SD Remix**
+
+1. Pick it in the game list. The first start takes a little longer.
+2. Go to **Online Play > Direct** and enter your friend's connect code.
+3. On the stage select, **L** and **R** switch between SD Remix's two stage pages.
+
+**If something goes wrong**
+
+- **"SlippWii could not make Slippi's online menus" with Animelee:** start clean Melee 1.02 with online on, once, then try Animelee again. An update of SlippWii can make this necessary again.
+- **A desync:** check that you both picked the right image, and for SD Remix that your *Stage Expansion* settings match.
+
+## Extra settings
+
+Press **B** on the game list, and **L** / **R** to change pages. The ones for SD Remix only are on the *Slippi Settings* page, the others at the bottom of *Nintendont Settings*.
+All are off at first. Except for Stage Expansion, only you see or hear them, and your opponent needs nothing.
+
+| Setting | What it does |
+|---|---|
+| **Night Mode** | SlippWii's menus with a black background and light text. |
+| **Warm Screen** | Less blue in the menus and the game, for late nights. Mild or Strong. |
+| **Sound** | Stereo or mono. |
+| **Turn Green** | Your character is green from when you can act again until your next move. |
+| **PAL Stock Icons** | The PAL version's smaller stock icons. |
+| **n0ne spike** | Captain Falcon's down air sounds like the Home-Run Bat when his body hits. |
+| **HUD Transparency** | SD Remix only. The damage numbers fade while a fighter is behind them. |
+| **Smaller Ready, GO!** | SD Remix only. Smaller words at the start of a match. |
+| **Stage Expansion** | SD Remix only. Changes twelve stages. **It changes the game, so both players need it on, or both off.** The code for your opponent's Dolphin is in the zip. |
+
+Turn Green, PAL Stock Icons, HUD Transparency, Smaller Ready, GO! and Stage Expansion are UnclePunch's codes.
+
+## What was tested
+
+All on one Wii with a wired connection, in Direct against Slippi Dolphin.
+
+| | Result |
+|---|---|
+| **Animelee**, build 18 | 9 short games at about 42 ms of ping. In 8 games, all 8,712 compared frames matched. One desynced; the opponent was on a wrong disc image then, which is the likely cause. |
+| **SD Remix**, build 16 | 6 games, all 72,920 compared frames matched. Build 18 was checked for it on a PC, but it **has not been played online with SD Remix yet**. |
+
+More about SD Remix: [`docs/SD_REMIX.md`](docs/SD_REMIX.md).
+
+## Updates and problems
+
+- **Updates:** *Check for Updates* only knows 2gifts' releases, which update the normal SlippWii. Download new versions of this fork here.
+- **Problems:** report them [on this fork's Issues page](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/issues), with what you did, what happened and the newest log from
+  `slippwii/logs`. Please don't report them to 2gifts, or to the Slippi, SD Remix or Animelee teams.
+
+---
+
+# About SlippWii
+
+The rest of this page is SlippWii's own, with this fork's settings added.
 
 **Unofficial Slippi Online for the Wii, with rollback netcode.** Play Slippi's online modes from a
 real Wii (with a GameCube controller, on a CRT if you like), against players on Slippi Dolphin.
@@ -32,7 +96,7 @@ real Wii (with a GameCube controller, on a CRT if you like), against players on 
 > [!IMPORTANT]
 > **SlippWii is an unofficial fan project.** It is not made by, affiliated with or endorsed by
 > [Project Slippi](https://slippi.gg) or Nintendo. Please don't ask the Slippi team for help with
-> it: report problems [here](https://github.com/2gifts/SlippWii/issues) instead.
+> it: report this fork's problems [here](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/issues) instead.
 >
 > It is **free and open source** (GPLv2), built on [Slippi Nintendont](https://github.com/project-slippi/Nintendont),
 > and young: please report anything that goes wrong.
@@ -47,7 +111,7 @@ with and help improve the project.
 | **Rollback netcode** | Yes, the way Slippi Dolphin does it. |
 | **Ranked**, **Unranked**, **Direct** | Work. Ranked plays and reports your sets to Slippi as Slippi Dolphin does, with your own Slippi account; whether your account can play Ranked is up to Slippi. |
 | **Teams**, **Party** | Work, with four players as on Slippi Dolphin, with rollback and at your own *Delay Frames*. |
-| **SD Remix** | Direct, against a friend with the same "Slippi Rollback" build of the mod. See [`docs/SD_REMIX.md`](docs/SD_REMIX.md). |
+| **SD Remix**, **Animelee** | In this fork: see the top of this page. |
 | Input delay | Set on the Wii, with the **Delay Frames** − / + buttons on the online character select screen. |
 | Rumble, ping display | Switches on the online character select screen. The ping shows in the top left corner during a game, as on Slippi Dolphin. |
 | Quick chat, connect code history | Work as on Slippi Dolphin. |
@@ -187,8 +251,6 @@ On the *Nintendont Settings* page, two settings are SlippWii's:
 |---|---|
 | **Auto Boot** | SlippWii starts the last game you picked straight away, without the menu. Hold **B** as SlippWii starts to get the menu instead; Auto Boot stays on. If that game is no longer on the card, the menu opens. |
 | **Auto Update** | Looks for a newer SlippWii as it starts: **Off**, **Each Start**, **Daily**, **Weekly** or **Monthly** (see *Updating*). |
-| **Send Reports** | After a crash, a freeze or a desync, SlippWii can send its report to us the next time it starts: **Ask**, **Always** or **Off**. |
-| **Send Logs Now** | Sends your newest logs right away. Tell us the report code next to it, so we find yours. |
 
 On the *Slippi Settings* page:
 
@@ -231,7 +293,6 @@ On the SD card:
 | `slippwii/accounts/` | The Slippi accounts saved on the card, each with its Direct and Teams codes (keep them private) |
 | `slippwii/netplay.gct`, `slippwii/files/`, `slippwii/patches/` | Slippi's online code, menu files and patches |
 | `slippwii/logs/` | Problem reports and logs (see *Reporting problems*) |
-| `slippwii/reports.txt` | Your report code |
 | `slippwii/update_check.txt` | When Auto Update last looked |
 | `slippwii_nincfg.bin` | SlippWii's settings (Slippi Nintendont uses `slippi_nincfg.bin`) |
 
@@ -275,25 +336,22 @@ Still stuck? Ask in #help on the [SlippWii Discord](https://discord.gg/ytSjxmknH
 
 ## Reporting problems
 
-Open an [issue](https://github.com/2gifts/SlippWii/issues/new/choose) and say what you did and
+Open an [issue](https://github.com/TheBrandNewUsername/SlippWii-SDRemix/issues) on this fork and say what you did and
 what happened. A photo of any SlippWii message on the TV helps.
 
 **Send the logs.** They tell us far more than a description can.
 
-1. After a crash, a freeze or a desync, SlippWii asks at its next start whether to send us the
-   report. Say yes, and tell us your report code (*Nintendont Settings > Send Reports* shows it).
-   For anything else, use **Send Logs Now** below it. No computer needed.
-   You can also send them by hand: zip the `slippwii/logs` folder on the SD card (or the USB drive
-   your game is on) and attach it.
+1. Put the SD card (or the USB drive your game is on) in a computer, zip the `slippwii/logs`
+   folder and attach it. SlippWii saves a report there by itself when something goes wrong: a
+   crash, a freeze, a desync, a lost connection.
 2. If the problem keeps happening, or it is something else (stutter, a black screen): press **B**
    on the game list, go to the *Slippi Settings* page and set **Diagnostic Log** to **Yes**. Play
-   until it happens again, then use **Send Logs Now**. If the console hangs, wait ten seconds before you
+   until it happens again, then send the folder. If the console hangs, wait ten seconds before you
    switch it off.
 3. For a desync, a Slippi replay (`.slp`) of the same game from a PC player in it helps a lot.
 
 The logs are plain text, so you can read them first. IP addresses and connect codes are masked,
-and names and your Slippi play key are never written. Reports sent from the Wii are deleted from
-our inbox after 60 days.
+and names and your Slippi play key are never written.
 
 ## Contributing
 

@@ -2,9 +2,9 @@
 
 [SD Remix](https://sdremix.games) is a mod of Melee that balances its characters and adds stages.
 SlippWii plays its **Slippi Rollback** build online, against a friend who runs the same build on
-Slippi Dolphin. It is the one modded disc SlippWii takes.
+Slippi Dolphin. It is the one mod of the game itself that SlippWii takes. (Animelee, which only changes how Melee looks, plays as Melee: see the [README](../README.md).)
 
-Played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4, 1.8.6 and 1.9.1 (see *What was tested*); the ones from 1.10's betas, this one too, not yet.
+SD Remix was played on one Wii against Slippi Dolphin, in builds made from SlippWii 1.8.4, 1.8.6 and 1.9.1 (see *What was tested*); in the ones from 1.10's betas, this one too, not yet. Test build 18 was played online with Animelee (2027-01-01).
 
 ## For players
 
